@@ -52,7 +52,7 @@ test('pages through a large table, sorts and filters', async () => {
 
   // Column filter on NULL.
   await win.getByLabel('Search').fill('')
-  await win.getByRole('button', { name: '+ Filter' }).click()
+  await win.getByRole('button', { name: 'Add filter' }).click()
   await win.getByLabel('Filter column').selectOption('note')
   await win.getByLabel('Filter operator').selectOption('is null')
   await expect(status(win)).toContainText('30,000 rows (filtered)')

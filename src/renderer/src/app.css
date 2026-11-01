@@ -1,41 +1,94 @@
+/* ---------------------------------------------------------------------------
+   Design tokens
+   ------------------------------------------------------------------------- */
+
 :root {
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Inter, Cantarell, Ubuntu,
+    system-ui, sans-serif;
+  --mono: 'SF Mono', ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+
+  /* Surfaces: content sits on --bg; window chrome (tabs, sidebar, status) on --surface. */
   --bg: #ffffff;
-  --bg-alt: #f4f5f7;
-  --bg-hover: #e8eaee;
-  --bg-active: #dbe4f5;
-  --fg: #1d2026;
-  --fg-muted: #6b7280;
-  --border: #d9dce1;
-  --accent: #2f6fdb;
-  --danger: #c2372f;
-  --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
-  --syn-keyword: #8b2fc9;
-  --syn-string: #1a7f37;
-  --syn-number: #b35900;
-  --syn-comment: #8a8f98;
-  --syn-type: #0b6bcb;
+  --surface: #f7f7f9;
+  --surface-2: #efeff3;
+  --raised: #ffffff;
+  --hover: rgb(24 24 32 / 0.045);
+  --pressed: rgb(24 24 32 / 0.08);
+  --border: #e7e7ec;
+  --border-strong: #d6d6de;
+
+  --fg: #17171c;
+  --fg-muted: #67677a;
+  --fg-faint: #a3a3b2;
+
+  --accent: #4f4fd1;
+  --accent-solid: #5b5bd6;
+  --accent-solid-hover: #5050c8;
+  --accent-soft: color-mix(in srgb, var(--accent-solid) 9%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent-solid) 26%, transparent);
+  --danger: #cf3a40;
+  --danger-soft: color-mix(in srgb, var(--danger) 9%, transparent);
+  --success: #208a53;
+
+  --shadow-sm: 0 1px 2px rgb(18 18 28 / 0.06);
+  --shadow-md: 0 6px 16px -4px rgb(18 18 28 / 0.12), 0 1px 3px rgb(18 18 28 / 0.06);
+  --shadow-lg: 0 28px 64px -16px rgb(18 18 28 / 0.28), 0 2px 8px rgb(18 18 28 / 0.08);
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --control-h: 28px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --syn-keyword: #7c3aed;
+  --syn-string: #15803d;
+  --syn-number: #b45309;
+  --syn-comment: #9a9aaa;
+  --syn-type: #2563eb;
+
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1d22;
-    --bg-alt: #23262c;
-    --bg-hover: #2d3138;
-    --bg-active: #2b3a55;
-    --fg: #e4e6ea;
-    --fg-muted: #949aa5;
-    --border: #363a42;
-    --accent: #6a9cf0;
-    --danger: #f07167;
-    --syn-keyword: #c792ea;
-    --syn-string: #a5d6a7;
-    --syn-number: #f5b971;
-    --syn-comment: #7f8794;
-    --syn-type: #82aaff;
+    --bg: #131316;
+    --surface: #18181c;
+    --surface-2: #202025;
+    --raised: #1f1f24;
+    --hover: rgb(255 255 255 / 0.045);
+    --pressed: rgb(255 255 255 / 0.08);
+    --border: #26262c;
+    --border-strong: #34343c;
+
+    --fg: #ececf1;
+    --fg-muted: #9c9cad;
+    --fg-faint: #62626f;
+
+    --accent: #a5a6fb;
+    --accent-solid: #6466ea;
+    --accent-solid-hover: #7173f0;
+    --accent-soft: color-mix(in srgb, var(--accent-solid) 18%, transparent);
+    --accent-ring: color-mix(in srgb, var(--accent-solid) 40%, transparent);
+    --danger: #f2777b;
+    --success: #4ccb87;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-md: 0 8px 20px -6px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 32px 72px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+
+    --syn-keyword: #c4a7ff;
+    --syn-string: #8fd6a6;
+    --syn-number: #f3bd7a;
+    --syn-comment: #6c6c7c;
+    --syn-type: #8fb4ff;
+
     color-scheme: dark;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------------- */
 
 * {
   box-sizing: border-box;
@@ -51,20 +104,477 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 13px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  user-select: none;
 }
 
+input,
+textarea,
+pre,
+code,
+[role='gridcell'],
+td {
+  user-select: text;
+}
+
+::selection {
+  background: var(--accent-ring);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* Buttons are unstyled by default; use .btn for the standard look. */
 button {
   font: inherit;
   color: inherit;
-  background: var(--bg-alt);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 4px 10px;
-  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: default;
 }
 
-button:hover {
-  background: var(--bg-hover);
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+svg.icon {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons
+   ------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s,
+    box-shadow 0.12s;
+}
+.btn:not(:disabled):hover {
+  background: var(--surface);
+}
+.btn:not(:disabled):active {
+  background: var(--surface-2);
+}
+.btn:focus-visible {
+  border-color: var(--accent-solid);
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+
+.btn.primary {
+  background: var(--accent-solid);
+  border-color: transparent;
+  color: #fff;
+  box-shadow:
+    0 1px 2px rgb(30 30 90 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.btn.primary:not(:disabled):hover {
+  background: var(--accent-solid-hover);
+}
+.btn.primary:not(:disabled):active {
+  background: var(--accent-solid);
+  filter: brightness(0.95);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--fg-muted);
+}
+.btn.ghost:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.btn.ghost:not(:disabled):active {
+  background: var(--pressed);
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+.btn.danger:not(:disabled):hover {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.btn.sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  gap: 4px;
+}
+.btn.lg {
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+.btn.icon {
+  width: var(--control-h);
+  padding: 0;
+}
+.btn.icon.sm {
+  width: 24px;
+}
+
+/* ---------------------------------------------------------------------------
+   Form controls
+   ------------------------------------------------------------------------- */
+
+/* :where() keeps these at element specificity so component styles override them. */
+:where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  height: var(--control-h);
+  padding: 0 9px;
+  outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    background 0.12s;
+}
+textarea {
+  height: auto;
+  padding: 6px 9px;
+}
+:where(input, textarea)::placeholder {
+  color: var(--fg-faint);
+}
+:where(input:not([type='checkbox']):not([type='radio']), select):hover {
+  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+:where(input:not([type='checkbox']):not([type='radio']), select, textarea):focus {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+:where(select) {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a9a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 14px;
+}
+select option {
+  background: var(--raised);
+  color: var(--fg);
+}
+:where(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--accent-solid);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+/* Chromium clips the underscore of the Ubuntu font at 13px inside text fields. */
+:root[data-platform='linux'] :where(input, textarea) {
+  font-size: 13.5px;
+}
+
+/* A label wrapping a checkbox or radio. */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Small parts
+   ------------------------------------------------------------------------- */
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  font: 500 10.5px var(--font);
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  opacity: 0.85;
+}
+.btn.primary .kbd {
+  background: rgb(255 255 255 / 0.18);
+}
+
+/* Segmented control (role=tablist of role=tab buttons). */
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.segmented > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--fg-muted);
+  font-weight: 500;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.segmented > button:hover {
+  color: var(--fg);
+}
+.segmented > button[aria-selected='true'] {
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow:
+    var(--shadow-sm),
+    0 0 0 1px var(--border);
+}
+
+/* Code blocks with highlighted SQL. */
+pre.code {
+  margin: 0;
+  padding: 14px 16px;
+  font: 12.5px/1.6 var(--mono);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.sql-k {
+  color: var(--syn-keyword);
+}
+.sql-t {
+  color: var(--syn-type);
+}
+.sql-s {
+  color: var(--syn-string);
+}
+.sql-n {
+  color: var(--syn-number);
+}
+.sql-c {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+/* Compact read-only table for query results and previews. */
+.data-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font: 600 12px var(--font);
+  color: var(--fg-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.data-table td {
+  height: 28px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.data-table th + th,
+.data-table td + td {
+  border-left: 1px solid var(--border);
+}
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.data-table tbody tr:hover td {
+  background: var(--hover);
+}
+.data-table .num {
+  text-align: right;
+}
+.data-table .null {
+  font: 600 10.5px var(--font);
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+}
+
+/* ---------------------------------------------------------------------------
+   Dialogs
+   ------------------------------------------------------------------------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(12 12 20 / 0.38);
+  backdrop-filter: blur(4px);
+  animation: fade-in 0.14s ease-out;
+}
+.dialog {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: pop-in 0.18s var(--ease);
+}
+.dialog-header {
+  padding: 18px 22px 0;
+}
+.dialog-header h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.dialog-header p {
+  margin-top: 4px;
+  color: var(--fg-muted);
+}
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 22px 20px;
+}
+.dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.dialog-footer .spacer {
+  margin-right: auto;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+   Scrollbars and motion
+   ------------------------------------------------------------------------- */
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--fg) 16%, transparent);
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--fg) 28%, transparent);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

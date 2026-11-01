@@ -2,7 +2,9 @@
   import { untrack } from 'svelte'
   import type { ColumnInfo } from '../../../shared/api'
   import { emptyColumn, FK_ACTIONS, type ColumnDef, type IndexDef, type SchemaDraft, type SchemaPlan } from '../../../shared/schema'
+  import { highlightSql } from '../lib/highlight'
   import { app, type Tab } from '../lib/state.svelte'
+  import Icon from './Icon.svelte'
 
   let { tab, table }: { tab: Tab; table: string | null } = $props()
 
@@ -162,192 +164,228 @@
 {#if draft}
   {@const t = draft.table}
   <div class="editor">
-    <section class="options">
-      <label class="name">
-        Table name
+    <section class="card options">
+      <label class="field name">
+        <span class="field-label">Table name</span>
         <input bind:value={t.name} placeholder="new_table" aria-label="Table name" />
       </label>
-      <label title="Store rows by primary key instead of rowid">
-        <input type="checkbox" bind:checked={t.withoutRowid} /> WITHOUT ROWID
-      </label>
-      <label title="Enforce column types">
-        <input type="checkbox" bind:checked={t.strict} /> STRICT
-      </label>
-      <label title="Never reuse rowids (single INTEGER primary key only)">
-        <input type="checkbox" bind:checked={t.autoincrement} disabled={!singleIntegerPk} /> AUTOINCREMENT
-      </label>
+      <div class="flags">
+        <label class="check" title="Store rows by primary key instead of rowid">
+          <input type="checkbox" bind:checked={t.withoutRowid} /> WITHOUT ROWID
+        </label>
+        <label class="check" title="Enforce column types">
+          <input type="checkbox" bind:checked={t.strict} /> STRICT
+        </label>
+        <label class="check" title="Never reuse rowids (single INTEGER primary key only)">
+          <input type="checkbox" bind:checked={t.autoincrement} disabled={!singleIntegerPk} /> AUTOINCREMENT
+        </label>
+      </div>
       {#if table}
-        <button class="danger" onclick={dropTable}>Drop table…</button>
+        <button class="btn danger sm drop" onclick={dropTable}><Icon name="trash" size={14} /> Drop table…</button>
       {/if}
     </section>
 
-    <section>
-      <h2>Columns</h2>
-      <table class="grid">
-        <thead>
-          <tr>
-            <th></th>
-            <th>Name</th>
-            <th>Type</th>
-            <th title="Primary key">PK</th>
-            <th title="Not null">NN</th>
-            <th title="Unique">UQ</th>
-            <th>Default</th>
-            <th>Check</th>
-            <th>Collate</th>
-            <th>Foreign key</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each t.columns as c, i (c)}
-            <tr class:new={c.originalName === null}>
-              <td class="move">
-                <button onclick={() => moveColumn(i, -1)} disabled={i === 0} aria-label="Move {c.name} up">↑</button>
-                <button onclick={() => moveColumn(i, 1)} disabled={i === t.columns.length - 1} aria-label="Move {c.name} down">↓</button>
-              </td>
-              <td>
-                <input
-                  value={c.name}
-                  oninput={(e) => renameColumn(c, e.currentTarget.value)}
-                  aria-label="Column name"
-                  title={c.originalName && c.originalName !== c.name ? `Renamed from ${c.originalName}` : undefined}
-                />
-              </td>
-              <td><input bind:value={c.type} list="sql-types" class="type" aria-label="{c.name} type" /></td>
-              <td class="check">
-                <input
-                  type="checkbox"
-                  checked={t.primaryKey.includes(c.name)}
-                  onchange={() => togglePk(c)}
-                  disabled={!!c.generated}
-                  aria-label="{c.name} primary key"
-                />
-                {#if t.primaryKey.length > 1 && t.primaryKey.includes(c.name)}
-                  <sup>{t.primaryKey.indexOf(c.name) + 1}</sup>
-                {/if}
-              </td>
-              <td class="check"><input type="checkbox" bind:checked={c.notNull} aria-label="{c.name} not null" /></td>
-              <td class="check"><input type="checkbox" bind:checked={c.unique} aria-label="{c.name} unique" /></td>
-              <td>
-                {#if c.generated}
-                  <span class="generated" title="Generated column">= {c.generated.expr} ({c.generated.stored ? 'stored' : 'virtual'})</span>
-                {:else}
-                  <input
-                    value={c.defaultValue ?? ''}
-                    oninput={(e) => (c.defaultValue = orNull(e.currentTarget.value))}
-                    placeholder="none"
-                    title="SQL value, e.g. 0, 'text' or (datetime('now'))"
-                    aria-label="{c.name} default"
-                  />
-                {/if}
-              </td>
-              <td>
-                <input
-                  value={c.check ?? ''}
-                  oninput={(e) => (c.check = orNull(e.currentTarget.value))}
-                  placeholder="none"
-                  aria-label="{c.name} check"
-                />
-              </td>
-              <td>
-                <select
-                  value={c.collate ?? ''}
-                  onchange={(e) => (c.collate = orNull(e.currentTarget.value))}
-                  aria-label="{c.name} collation"
-                >
-                  <option value="">default</option>
-                  {#each COLLATIONS as coll (coll)}<option value={coll}>{coll}</option>{/each}
-                  {#if c.collate && !COLLATIONS.includes(c.collate.toUpperCase())}<option value={c.collate}>{c.collate}</option>{/if}
-                </select>
-              </td>
-              <td>
-                <button class="fk" onclick={() => toggleFk(c)} aria-expanded={fkOpen === c}>
-                  {c.references ? `→ ${c.references.table}${c.references.column ? '.' + c.references.column : ''}` : 'none'}
-                </button>
-              </td>
-              <td><button class="remove" onclick={() => removeColumn(i)} aria-label="Remove column {c.name}">×</button></td>
+    <section class="card">
+      <header class="card-header">
+        <h2>Columns</h2>
+        <span class="count">{t.columns.length}</span>
+        <button class="btn sm" onclick={addColumn}><Icon name="plus" size={14} /> Add column</button>
+      </header>
+      <div class="table-scroll">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th class="move-col"></th>
+              <th>Name</th>
+              <th>Type</th>
+              <th class="flag" title="Primary key">PK</th>
+              <th class="flag" title="Not null">NN</th>
+              <th class="flag" title="Unique">UQ</th>
+              <th>Default</th>
+              <th>Check</th>
+              <th>Collate</th>
+              <th>Foreign key</th>
+              <th></th>
             </tr>
-            {#if fkOpen === c && c.references}
-              {@const ref = c.references}
-              <tr class="fk-row">
-                <td></td>
-                <td colspan="10">
-                  <label>
-                    References
-                    <select bind:value={ref.table} onchange={() => { ref.column = null; void loadRefColumns(ref.table) }} aria-label="Referenced table">
-                      {#each tableNames as n (n)}<option value={n}>{n}</option>{/each}
-                      {#if !tableNames.includes(ref.table)}<option value={ref.table}>{ref.table}</option>{/if}
-                    </select>
-                  </label>
-                  <label>
-                    column
-                    <select
-                      value={ref.column ?? ''}
-                      onchange={(e) => (ref.column = orNull(e.currentTarget.value))}
-                      aria-label="Referenced column"
-                    >
-                      <option value="">(primary key)</option>
-                      {#each refColumns[ref.table] ?? [] as rc (rc.name)}<option value={rc.name}>{rc.name}</option>{/each}
-                      {#if ref.column && !(refColumns[ref.table] ?? []).some((rc) => rc.name === ref.column)}
-                        <option value={ref.column}>{ref.column}</option>
-                      {/if}
-                    </select>
-                  </label>
-                  <label>
-                    on delete
-                    <select bind:value={ref.onDelete} aria-label="On delete">
-                      {#each FK_ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
-                    </select>
-                  </label>
-                  <label>
-                    on update
-                    <select bind:value={ref.onUpdate} aria-label="On update">
-                      {#each FK_ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
-                    </select>
-                  </label>
-                  <button onclick={() => { c.references = null; fkOpen = null }}>Remove foreign key</button>
+          </thead>
+          <tbody>
+            {#each t.columns as c, i (c)}
+              <tr class:new={c.originalName === null} class:renamed={c.originalName !== null && c.originalName !== c.name}>
+                <td class="move">
+                  <button class="btn ghost icon sm" onclick={() => moveColumn(i, -1)} disabled={i === 0} aria-label="Move {c.name} up">
+                    <Icon name="chevron-up" size={14} />
+                  </button>
+                  <button
+                    class="btn ghost icon sm"
+                    onclick={() => moveColumn(i, 1)}
+                    disabled={i === t.columns.length - 1}
+                    aria-label="Move {c.name} down"
+                  >
+                    <Icon name="chevron-down" size={14} />
+                  </button>
+                </td>
+                <td>
+                  <input
+                    class="col-name"
+                    value={c.name}
+                    oninput={(e) => renameColumn(c, e.currentTarget.value)}
+                    aria-label="Column name"
+                    title={c.originalName && c.originalName !== c.name ? `Renamed from ${c.originalName}` : undefined}
+                  />
+                </td>
+                <td><input bind:value={c.type} list="sql-types" class="type" placeholder="any" aria-label="{c.name} type" /></td>
+                <td class="flag">
+                  <input
+                    type="checkbox"
+                    checked={t.primaryKey.includes(c.name)}
+                    onchange={() => togglePk(c)}
+                    disabled={!!c.generated}
+                    aria-label="{c.name} primary key"
+                  />
+                  {#if t.primaryKey.length > 1 && t.primaryKey.includes(c.name)}
+                    <sup>{t.primaryKey.indexOf(c.name) + 1}</sup>
+                  {/if}
+                </td>
+                <td class="flag"><input type="checkbox" bind:checked={c.notNull} aria-label="{c.name} not null" /></td>
+                <td class="flag"><input type="checkbox" bind:checked={c.unique} aria-label="{c.name} unique" /></td>
+                <td>
+                  {#if c.generated}
+                    <span class="generated" title="Generated column">= {c.generated.expr} <em>{c.generated.stored ? 'stored' : 'virtual'}</em></span>
+                  {:else}
+                    <input
+                      class="mono"
+                      value={c.defaultValue ?? ''}
+                      oninput={(e) => (c.defaultValue = orNull(e.currentTarget.value))}
+                      placeholder="—"
+                      title="SQL value, e.g. 0, 'text' or (datetime('now'))"
+                      aria-label="{c.name} default"
+                    />
+                  {/if}
+                </td>
+                <td>
+                  <input
+                    class="mono"
+                    value={c.check ?? ''}
+                    oninput={(e) => (c.check = orNull(e.currentTarget.value))}
+                    placeholder="—"
+                    aria-label="{c.name} check"
+                  />
+                </td>
+                <td>
+                  <select value={c.collate ?? ''} onchange={(e) => (c.collate = orNull(e.currentTarget.value))} aria-label="{c.name} collation">
+                    <option value="">default</option>
+                    {#each COLLATIONS as coll (coll)}<option value={coll}>{coll}</option>{/each}
+                    {#if c.collate && !COLLATIONS.includes(c.collate.toUpperCase())}<option value={c.collate}>{c.collate}</option>{/if}
+                  </select>
+                </td>
+                <td>
+                  <button class="fk" class:set={!!c.references} onclick={() => toggleFk(c)} aria-expanded={fkOpen === c}>
+                    {#if c.references}
+                      <Icon name="link" size={13} />
+                      {c.references.table}{c.references.column ? '.' + c.references.column : ''}
+                    {:else}
+                      <span class="none">None</span>
+                    {/if}
+                  </button>
+                </td>
+                <td>
+                  <button class="btn ghost icon sm remove" onclick={() => removeColumn(i)} aria-label="Remove column {c.name}">
+                    <Icon name="trash" size={14} />
+                  </button>
                 </td>
               </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-      <button onclick={addColumn}>+ Column</button>
+              {#if fkOpen === c && c.references}
+                {@const ref = c.references}
+                <tr class="fk-row">
+                  <td></td>
+                  <td colspan="10">
+                    <div class="fk-editor">
+                      <label class="field">
+                        <span class="field-label">References table</span>
+                        <select
+                          bind:value={ref.table}
+                          onchange={() => {
+                            ref.column = null
+                            void loadRefColumns(ref.table)
+                          }}
+                          aria-label="Referenced table"
+                        >
+                          {#each tableNames as n (n)}<option value={n}>{n}</option>{/each}
+                          {#if !tableNames.includes(ref.table)}<option value={ref.table}>{ref.table}</option>{/if}
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span class="field-label">Column</span>
+                        <select value={ref.column ?? ''} onchange={(e) => (ref.column = orNull(e.currentTarget.value))} aria-label="Referenced column">
+                          <option value="">(primary key)</option>
+                          {#each refColumns[ref.table] ?? [] as rc (rc.name)}<option value={rc.name}>{rc.name}</option>{/each}
+                          {#if ref.column && !(refColumns[ref.table] ?? []).some((rc) => rc.name === ref.column)}
+                            <option value={ref.column}>{ref.column}</option>
+                          {/if}
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span class="field-label">On delete</span>
+                        <select bind:value={ref.onDelete} aria-label="On delete">
+                          {#each FK_ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span class="field-label">On update</span>
+                        <select bind:value={ref.onUpdate} aria-label="On update">
+                          {#each FK_ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+                        </select>
+                      </label>
+                      <button
+                        class="btn ghost sm"
+                        onclick={() => {
+                          c.references = null
+                          fkOpen = null
+                        }}
+                      >
+                        Remove foreign key
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {/if}
+            {/each}
+          </tbody>
+        </table>
+      </div>
       <datalist id="sql-types">
         {#each TYPES as ty (ty)}<option value={ty}></option>{/each}
       </datalist>
     </section>
 
-    <section>
-      <h2>Table constraints</h2>
-      {#each t.constraints as _s, i (i)}
-        <div class="line">
-          <input class="sql" bind:value={t.constraints[i]} aria-label="Constraint {i + 1}" />
-          <button class="remove" onclick={() => t.constraints.splice(i, 1)} aria-label="Remove constraint">×</button>
-        </div>
-      {/each}
-      <button onclick={() => t.constraints.push('CHECK ()')}>+ Constraint</button>
-    </section>
-
-    <section>
-      <h2>Indexes</h2>
+    <section class="card">
+      <header class="card-header">
+        <h2>Indexes</h2>
+        <span class="count">{draft.indexes.length}</span>
+        <button class="btn sm" onclick={addIndex}><Icon name="plus" size={14} /> Add index</button>
+      </header>
+      {#if draft.indexes.length === 0}
+        <p class="empty">No indexes. Add one to speed up lookups or enforce uniqueness across columns.</p>
+      {/if}
       {#each draft.indexes as ix, i (ix)}
         <div class="index">
           {#if ix.sql !== null}
-            <code title="This index uses expressions or collations and can only be kept or dropped">{ix.sql}</code>
+            <code class="verbatim" title="This index uses expressions or collations and can only be kept or dropped">{ix.sql}</code>
           {:else}
-            <input bind:value={ix.name} aria-label="Index name" />
-            <label><input type="checkbox" bind:checked={ix.unique} /> UNIQUE</label>
+            <input class="ix-name" bind:value={ix.name} aria-label="Index name" />
+            <label class="check"><input type="checkbox" bind:checked={ix.unique} /> UNIQUE</label>
             <span class="chips">
               {#each ix.columns as ic, ci (ic.name)}
                 <span class="chip">
                   {ic.name}
-                  <button onclick={() => (ic.desc = !ic.desc)} title="Toggle sort order">{ic.desc ? 'DESC' : 'ASC'}</button>
-                  <button class="remove" onclick={() => ix.columns.splice(ci, 1)} aria-label="Remove {ic.name} from index">×</button>
+                  <button class="dir" onclick={() => (ic.desc = !ic.desc)} title="Toggle sort order">{ic.desc ? 'DESC' : 'ASC'}</button>
+                  <button class="chip-x" onclick={() => ix.columns.splice(ci, 1)} aria-label="Remove {ic.name} from index">
+                    <Icon name="x" size={12} />
+                  </button>
                 </span>
               {/each}
               <select
+                class="add-col"
                 value=""
                 onchange={(e) => {
                   addIndexColumn(ix, e.currentTarget.value)
@@ -362,23 +400,46 @@
               </select>
             </span>
             <input
-              class="where"
+              class="where mono"
               value={ix.where ?? ''}
               oninput={(e) => (ix.where = orNull(e.currentTarget.value))}
               placeholder="WHERE (optional)"
               aria-label="Index condition"
             />
           {/if}
-          <button class="remove" onclick={() => draft!.indexes.splice(i, 1)} aria-label="Remove index {ix.name}">×</button>
+          <button class="btn ghost icon sm remove" onclick={() => draft!.indexes.splice(i, 1)} aria-label="Remove index {ix.name}">
+            <Icon name="trash" size={14} />
+          </button>
         </div>
       {/each}
-      <button onclick={addIndex}>+ Index</button>
+    </section>
+
+    <section class="card">
+      <header class="card-header">
+        <h2>Table constraints</h2>
+        <span class="count">{t.constraints.length}</span>
+        <button class="btn sm" onclick={() => t.constraints.push('CHECK ()')}><Icon name="plus" size={14} /> Add constraint</button>
+      </header>
+      {#if t.constraints.length === 0}
+        <p class="empty">Multi-column UNIQUE, CHECK and FOREIGN KEY constraints go here as SQL.</p>
+      {/if}
+      {#each t.constraints as _s, i (i)}
+        <div class="line">
+          <input class="sql mono" bind:value={t.constraints[i]} aria-label="Constraint {i + 1}" />
+          <button class="btn ghost icon sm remove" onclick={() => t.constraints.splice(i, 1)} aria-label="Remove constraint">
+            <Icon name="trash" size={14} />
+          </button>
+        </div>
+      {/each}
     </section>
   </div>
 
   <footer class="actions">
-    <button onclick={() => (draft = structuredClone($state.snapshot(original)))} disabled={!dirty}>Revert</button>
-    <button class="primary" onclick={review} disabled={!dirty && table !== null}>
+    <span class="state">
+      {#if dirty && table}<span class="dot"></span> Unsaved schema changes{:else if !table}Define the table, then review the SQL{/if}
+    </span>
+    <button class="btn" onclick={() => (draft = structuredClone($state.snapshot(original)))} disabled={!dirty}>Revert</button>
+    <button class="btn primary" onclick={review} disabled={!dirty && table !== null}>
       {table ? 'Review changes…' : 'Review & create…'}
     </button>
   </footer>
@@ -386,17 +447,25 @@
   {#if plan}
     <div class="backdrop">
       <div class="dialog" role="dialog" aria-modal="true" aria-label="Review schema changes">
-        <h2>{plan.statements.length === 0 ? 'No changes' : 'SQL to run'}</h2>
-        {#if plan.rebuild}
-          <p class="note">
-            SQLite can't make this change in place, so the table will be rebuilt: its rows are copied into a new
-            table, then indexes and triggers are recreated. The whole change runs in one transaction.
+        <div class="dialog-header">
+          <h2>{plan.statements.length === 0 ? 'No changes' : 'Review SQL'}</h2>
+          <p>
+            {#if plan.rebuild}
+              SQLite can't make this change in place, so the table will be rebuilt: its rows are copied into a new
+              table, then indexes and triggers are recreated. The whole change runs in one transaction.
+            {:else if plan.statements.length > 0}
+              These statements run in one transaction. You can undo the change afterwards.
+            {:else}
+              The draft matches the current schema.
+            {/if}
           </p>
-        {/if}
-        <pre>{plan.statements.join(';\n\n')}{plan.statements.length > 0 ? ';' : ''}</pre>
-        <div class="buttons">
-          <button onclick={() => (plan = null)}>Cancel</button>
-          <button class="primary" onclick={applyChanges} disabled={plan.statements.length === 0}>Apply</button>
+        </div>
+        <div class="dialog-body">
+          <pre class="code">{@html highlightSql(plan.statements.map((st) => st + ';').join('\n\n'))}</pre>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn" onclick={() => (plan = null)}>Cancel</button>
+          <button class="btn primary" onclick={applyChanges} disabled={plan.statements.length === 0}>Apply</button>
         </div>
       </div>
     </div>
@@ -407,203 +476,331 @@
   .editor {
     flex: 1;
     overflow: auto;
-    padding: 0 12px 12px;
-  }
-  section {
-    margin-bottom: 18px;
-  }
-  h2 {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--fg-muted);
-    margin: 0 0 6px;
-  }
-  input,
-  select {
-    font: inherit;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 3px 6px;
-  }
-  input[type='checkbox'] {
-    padding: 0;
-  }
-  .options {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
     gap: 14px;
+    padding: 4px 20px 20px;
   }
-  .options .name {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .card {
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
   }
-  .danger {
-    margin-left: auto;
-    color: var(--danger);
-  }
-  .grid {
-    border-collapse: collapse;
-    margin-bottom: 8px;
-  }
-  .grid th {
-    text-align: left;
-    font-weight: 600;
-    font-size: 12px;
-    padding: 2px 4px;
-    color: var(--fg-muted);
-  }
-  .grid td {
-    padding: 2px 4px;
-    vertical-align: middle;
-  }
-  .grid input:not([type='checkbox']) {
-    width: 130px;
-  }
-  .grid input.type {
-    width: 140px;
-  }
-  .grid tr.new input:not([type='checkbox']) {
-    border-color: var(--accent);
-  }
-  .check {
-    text-align: center;
-  }
-  .move button,
-  .remove {
-    border: none;
-    background: none;
-    padding: 0 4px;
-    color: var(--fg-muted);
-  }
-  .fk {
-    min-width: 90px;
-    text-align: left;
-    padding: 2px 8px;
-  }
-  .fk-row td {
-    padding: 4px 4px 10px;
-  }
-  .fk-row label {
-    margin-right: 12px;
-  }
-  .generated {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--fg-muted);
-  }
-  sup {
-    color: var(--accent);
-  }
-  .line,
-  .index {
+  .card-header {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 6px;
+    height: 44px;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--border);
   }
-  .sql,
-  .where {
-    font-family: var(--mono);
+  .card-header h2 {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .card-header .count {
+    color: var(--fg-faint);
     font-size: 12px;
   }
-  .sql {
-    width: 480px;
+  .card-header .btn {
+    margin-left: auto;
   }
-  .where {
-    width: 220px;
+  .empty {
+    padding: 14px 16px;
+    color: var(--fg-faint);
+  }
+
+  /* Table options */
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 20px;
+    padding: 14px 16px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-label {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .name input {
+    width: 260px;
+    font-weight: 500;
+  }
+  .flags {
+    display: flex;
+    gap: 18px;
+    height: var(--control-h);
+    align-items: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .drop {
+    margin-left: auto;
+    align-self: center;
+  }
+
+  /* Columns grid: inputs read as plain text until hovered or focused. */
+  .table-scroll {
+    overflow-x: auto;
+  }
+  .grid {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .grid th {
+    height: 32px;
+    padding: 0 13px;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-muted);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .grid td {
+    height: 38px;
+    padding: 0 4px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  .grid tbody tr:last-child td {
+    border-bottom: none;
+  }
+  .grid tbody tr:hover td {
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
+  }
+  .grid input:not([type='checkbox']),
+  .grid select {
+    height: 28px;
+    width: 124px;
+    border-color: transparent;
+    background-color: transparent;
+  }
+  .grid input:not([type='checkbox']):hover,
+  .grid select:hover {
+    border-color: var(--border-strong);
+    background-color: var(--bg);
+  }
+  .grid input:not([type='checkbox']):focus,
+  .grid select:focus {
+    background-color: var(--bg);
+  }
+  .grid .col-name {
+    font-weight: 500;
+  }
+  .grid .type {
+    width: 116px;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--syn-type);
+  }
+  .grid select {
+    width: 100px;
+  }
+  .mono {
+    font-family: var(--mono) !important;
+    font-size: 12px !important;
+  }
+  .flag,
+  th.flag {
+    width: 40px;
+    text-align: center;
+  }
+  .move-col {
+    width: 56px;
+  }
+  .move {
+    white-space: nowrap;
+  }
+  .move .btn {
+    width: 22px;
+    height: 22px;
+  }
+  tr.new td:first-child {
+    box-shadow: inset 3px 0 var(--success);
+  }
+  tr.renamed td:first-child {
+    box-shadow: inset 3px 0 var(--accent-solid);
+  }
+  sup {
+    color: var(--accent);
+    font-weight: 700;
+    margin-left: 1px;
+  }
+  .generated {
+    display: inline-block;
+    padding: 0 9px;
+    font: 12px var(--mono);
+    color: var(--fg-muted);
+  }
+  .generated em {
+    font: italic 11px var(--font);
+    color: var(--fg-faint);
+  }
+  .fk {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    max-width: 160px;
+    padding: 0 8px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fk:hover {
+    background: var(--hover);
+  }
+  .fk.set {
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 500;
+  }
+  .fk .none {
+    color: var(--fg-faint);
+  }
+  .remove {
+    color: var(--fg-faint);
+  }
+  .remove:not(:disabled):hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+  .fk-row td {
+    height: auto;
+    background: var(--surface);
+  }
+  .fk-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 12px 6px 14px;
+  }
+  .fk-editor select {
+    width: 160px;
+    background-color: var(--bg);
+  }
+
+  /* Indexes and constraints */
+  .index,
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .index:last-child,
+  .line:last-child {
+    border-bottom: none;
+  }
+  .ix-name {
+    width: 200px;
+    font-weight: 500;
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    align-items: center;
+    gap: 5px;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 1px 2px 1px 8px;
-    background: var(--bg-alt);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-  }
-  .chip button {
-    border: none;
-    background: none;
-    padding: 0 4px;
-    font-size: 10px;
-    color: var(--fg-muted);
-  }
-  code {
-    font-family: var(--mono);
+    height: 26px;
+    padding: 0 3px 0 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    font-weight: 500;
     font-size: 12px;
+  }
+  .chip .dir {
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    border-radius: 4px;
+  }
+  .chip .dir:hover {
+    background: var(--accent-soft);
+  }
+  .chip-x {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    color: var(--fg-faint);
+  }
+  .chip-x:hover {
+    background: var(--pressed);
+    color: var(--fg);
+  }
+  .add-col {
+    height: 26px;
+    border-style: dashed;
+    border-radius: 999px;
+    font-size: 12px;
+    background-color: transparent;
     color: var(--fg-muted);
   }
+  .where {
+    flex: 1;
+    min-width: 180px;
+  }
+  .verbatim {
+    flex: 1;
+    font: 12px var(--mono);
+    color: var(--fg-muted);
+  }
+  .index .remove,
+  .line .remove {
+    margin-left: auto;
+  }
+  .sql {
+    flex: 1;
+  }
+
+  /* Footer */
   .actions {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 10px 20px;
     border-top: 1px solid var(--border);
-    background: var(--bg-alt);
+    background: var(--surface);
   }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .primary:hover {
-    background: var(--accent);
-    filter: brightness(1.1);
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
+  .state {
     display: flex;
     align-items: center;
-    justify-content: center;
-    background: rgb(0 0 0 / 0.35);
-  }
-  .dialog {
-    width: min(760px, calc(100vw - 32px));
-    max-height: calc(100vh - 64px);
-    display: flex;
-    flex-direction: column;
-    padding: 16px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
-  }
-  .note {
-    margin: 0 0 10px;
-    color: var(--fg-muted);
-  }
-  .dialog pre {
-    flex: 1;
-    overflow: auto;
-    margin: 0 0 12px;
-    padding: 12px;
-    font-family: var(--mono);
-    font-size: 12px;
-    background: var(--bg-alt);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    white-space: pre-wrap;
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
     gap: 8px;
+    margin-right: auto;
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-solid);
+  }
+  .dialog pre.code {
+    font-size: 12px;
   }
 </style>

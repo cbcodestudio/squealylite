@@ -1,22 +1,23 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-  import type { CellValue, ExportFormat, Filter, RowKey, Sort, TableInfo } from '../../../shared/api'
+  import type { CellValue, ColumnInfo, ExportFormat, Filter, RowKey, Sort, TableInfo } from '../../../shared/api'
   import { displayValue, editText, parseInput } from '../../../shared/sql'
   import { isEditable, rowKey } from '../../../shared/rows'
   import { app } from '../lib/state.svelte'
   import FilterBar from './FilterBar.svelte'
+  import Icon from './Icon.svelte'
 
   let { tabId, table, version }: { tabId: string; table: string; version: number } = $props()
 
-  const ROW_H = 26
-  const HEADER_H = 28
+  const ROW_H = 28
+  const HEADER_H = 32
   const PAGE = 200
   const MAX_CACHED_PAGES = 40
   const OVERSCAN = 10
   // Browsers cap element heights (~33M px in Chromium); beyond this the scrollbar is scaled.
   const MAX_SCROLL_PX = 8_000_000
-  const ROWNUM_W = 64
+  const ROWNUM_W = 56
   const MAX_ROW_SELECTION = 100_000
 
   let info = $state<TableInfo | null>(null)
@@ -26,6 +27,10 @@
   let search = $state('')
   let widths = $state<number[]>([])
   let elapsedMs = $state<number | null>(null)
+  /** Column widths have been fitted to data (or the user resized one), so leave them alone. */
+  let autosized = false
+  /** The row count has arrived at least once (so an empty grid really is empty). */
+  let counted = $state(false)
 
   /** The focused cell. */
   let selected = $state<{ row: number; col: number } | null>(null)
@@ -75,7 +80,10 @@
   async function loadInfo() {
     const t = await window.api.db(tabId, 'tableInfo', { table })
     const shape = (x: TableInfo | null) => JSON.stringify(x?.columns.map((c) => c.name))
-    if (shape(t) !== shape(info)) widths = t.columns.map((c) => Math.min(260, Math.max(90, c.name.length * 8 + 40)))
+    if (shape(t) !== shape(info)) {
+      widths = t.columns.map(headerWidth)
+      autosized = false
+    }
     info = t
   }
 
@@ -97,6 +105,7 @@
     const n = await window.api.db(tabId, 'countRows', query())
     if (gen !== generation) return
     total = n
+    counted = true
     if (selected && selected.row >= n) selected = n > 0 ? { ...selected, row: n - 1 } : null
     for (const r of selectedRows) if (r >= n) selectedRows.delete(r)
     if (scrollToEndAfterReload) {
@@ -149,6 +158,21 @@
       elapsedMs = Math.round(performance.now() - started)
       pages.set(p, rows)
       evictFarPages(p)
+      if (p === 0 && !autosized) fitColumns(rows)
+    })
+  }
+
+  const CHAR_W = 7.3
+  const headerWidth = (c: ColumnInfo) =>
+    Math.min(320, Math.max(80, Math.ceil(c.name.length * 7.5 + c.type.length * 6.5 + (c.pk ? 18 : 0) + 44)))
+
+  /** Widen columns to fit the first rows' values, within limits. */
+  function fitColumns(rows: CellValue[][]) {
+    if (!info) return
+    autosized = true
+    widths = info.columns.map((c, ci) => {
+      const longest = Math.max(0, ...rows.slice(0, 100).map((r) => cellText(r[ci + offset]).length))
+      return Math.max(headerWidth(c), Math.min(360, Math.ceil(longest * CHAR_W + 24)))
     })
   }
 
@@ -203,6 +227,7 @@
     const startX = e.clientX
     const startW = widths[col]
     handle.setPointerCapture(e.pointerId)
+    autosized = true
     const move = (ev: PointerEvent) => (widths[col] = Math.max(40, startW + ev.clientX - startX))
     const up = () => {
       handle.removeEventListener('pointermove', move)
@@ -407,17 +432,25 @@
     aria-label="Export rows"
     title="Export the rows shown (with current filters and sort)"
   >
-    <option value="">Export…</option>
+    <option value="">Export</option>
     <option value="csv">CSV</option>
     <option value="json">JSON</option>
   </select>
   {#if editable}
-    <button onclick={insertRow} title="Insert a row of default values">+ Row</button>
-    <button onclick={deleteSelectedRows} disabled={!selected && selectedRows.size === 0} title="Delete selected rows (Delete)">
-      Delete {selectedRows.size > 1 ? `${selectedRows.size} rows` : 'row'}
+    <span class="divider"></span>
+    <button class="btn ghost sm" onclick={setNull} disabled={!selected || selectedRows.size > 0} title="Set the selected cell to NULL">
+      <Icon name="null" size={14} /> Set NULL
     </button>
-    <button onclick={setNull} disabled={!selected || selectedRows.size > 0} title="Set the selected cell to NULL">
-      Set NULL
+    <button
+      class="btn ghost sm"
+      onclick={deleteSelectedRows}
+      disabled={!selected && selectedRows.size === 0}
+      title="Delete selected rows (Delete)"
+    >
+      <Icon name="trash" size={14} /> Delete {selectedRows.size > 1 ? `${selectedRows.size} rows` : 'row'}
+    </button>
+    <button class="btn sm" onclick={insertRow} title="Insert a row of default values">
+      <Icon name="plus" size={14} /> Add row
     </button>
   {/if}
 {/snippet}
@@ -436,27 +469,25 @@
     aria-colcount={info.columns.length}
   >
     <div class="header" style:width="{totalW}px" style:height="{HEADER_H}px" role="row">
-      <div class="cell rownum" style:width="{ROWNUM_W}px"></div>
+      <div class="cell rownum corner" style:width="{ROWNUM_W}px"></div>
       {#each info.columns as c, ci (c.name)}
         {@const s = sort.findIndex((x) => x.column === c.name)}
-        <div class="cell head" style:width="{widths[ci]}px" role="columnheader">
+        <div class="cell head" class:sorted={s !== -1} style:width="{widths[ci]}px" role="columnheader">
           <button
             class="sort"
             onclick={(e) => toggleSort(c.name, e.shiftKey)}
-            title="{c.type || 'no type'}{c.pk ? ' · primary key' : ''}{c.notNull ? ' · not null' : ''}{c.generated ? ' · generated' : ''}"
+            title="{c.type || 'no type'}{c.pk ? ' · primary key' : ''}{c.notNull ? ' · not null' : ''}{c.generated ? ' · generated' : ''} — click to sort, shift-click to add"
           >
-            {#if c.pk}<span class="pk" title="primary key">PK</span>{/if}
+            {#if c.pk}<span class="pk" title="primary key"><Icon name="key" size={12} /></span>{/if}
             <span class="name">{c.name}</span>
+            {#if c.type}<span class="type">{c.type}</span>{/if}
             {#if s !== -1}
-              <span class="dir">{sort[s].desc ? '▼' : '▲'}{sort.length > 1 ? s + 1 : ''}</span>
+              <span class="dir">
+                <Icon name={sort[s].desc ? 'chevron-down' : 'chevron-up'} size={13} />{sort.length > 1 ? s + 1 : ''}
+              </span>
             {/if}
           </button>
-          <span
-            class="resize"
-            role="separator"
-            aria-orientation="vertical"
-            onpointerdown={(e) => startResize(e, ci)}
-          ></span>
+          <span class="resize" role="separator" aria-orientation="vertical" onpointerdown={(e) => startResize(e, ci)}></span>
         </div>
       {/each}
     </div>
@@ -508,30 +539,57 @@
         ></textarea>
       {/if}
     </div>
+    {#if counted && total === 0}
+      <div class="empty">
+        {#if activeFilters.length > 0 || search.trim()}
+          No rows match the current search and filters
+        {:else}
+          This {info.kind} has no rows{editable ? ' yet' : ''}
+        {/if}
+      </div>
+    {/if}
   </div>
   <footer class="status">
-    {total.toLocaleString()} rows{activeFilters.length > 0 || search.trim() ? ' (filtered)' : ''}
-    {#if selectedRows.size > 1}· {selectedRows.size.toLocaleString()} selected{/if}
-    {#if info.kind === 'view'}· read-only view{:else if !editable}· read-only (no rowid or primary key){/if}
+    <span>{total.toLocaleString()} rows{activeFilters.length > 0 || search.trim() ? ' (filtered)' : ''}</span>
+    {#if selectedRows.size > 1}<span>{selectedRows.size.toLocaleString()} selected</span>{/if}
+    {#if info.kind === 'view'}<span>Read-only view</span>{:else if !editable}<span>Read-only (no rowid or primary key)</span>{/if}
     {#if elapsedMs !== null}<span class="time">{elapsedMs} ms</span>{/if}
   </footer>
 {/if}
 
 <style>
+  .divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 4px;
+    background: var(--border-strong);
+  }
+  .export {
+    height: 24px;
+    font-size: 12px;
+    font-weight: 500;
+    padding-left: 8px;
+    background-color: var(--raised);
+    box-shadow: var(--shadow-sm);
+  }
   .scroller {
     flex: 1;
     min-height: 0;
     overflow: auto;
     position: relative;
     outline: none;
+    border-top: 1px solid var(--border);
     font-variant-numeric: tabular-nums;
+  }
+  .scroller:focus-visible {
+    box-shadow: none;
   }
   .header {
     position: sticky;
     top: 0;
     z-index: 2;
     display: flex;
-    background: var(--bg-alt);
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
   }
   .body {
@@ -542,106 +600,99 @@
     left: 0;
     right: 0;
     display: flex;
-    height: 26px;
+    height: 28px;
   }
   .row.odd {
-    background: color-mix(in srgb, var(--bg-alt) 50%, transparent);
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .row.picked {
+    background: var(--accent-soft);
   }
   .cell {
     flex-shrink: 0;
-    padding: 0 8px;
-    line-height: 26px;
+    padding: 0 10px;
+    line-height: 28px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    border-right: 1px solid var(--border);
+    border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     font-family: var(--mono);
     font-size: 12px;
-  }
-  .export {
-    font: inherit;
-    color: inherit;
-    background: var(--bg-alt);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 3px 6px;
-  }
-  .row.picked {
-    background: var(--bg-active);
-  }
-  .editor {
-    position: absolute;
-    z-index: 3;
-    height: 26px;
-    margin: 0;
-    padding: 4px 7px;
-    resize: none;
-    overflow: hidden;
-    font-family: var(--mono);
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--fg);
-    background: var(--bg);
-    border: 2px solid var(--accent);
-    border-radius: 0;
-    outline: none;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
-  }
-  .editor.multiline {
-    overflow: auto;
-    height: 120px;
-    resize: vertical;
   }
   .cell.selected {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    border-radius: 2px;
   }
   .rownum {
-    cursor: default;
-    user-select: none;
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--bg-alt);
-    color: var(--fg-muted);
+    padding: 0 10px 0 0;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+    color: var(--fg-faint);
+    font-family: var(--font);
+    font-size: 11px;
     text-align: right;
+    cursor: default;
+    user-select: none;
+  }
+  .row.picked .rownum {
+    color: var(--accent);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent-solid) 9%, var(--bg));
+  }
+  .corner {
+    background: var(--surface);
   }
   .head {
     position: relative;
     padding: 0;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
+    line-height: normal;
+    border-right-color: var(--border);
   }
   .sort {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     width: 100%;
     height: 100%;
-    padding: 0 8px;
-    border: none;
-    border-radius: 0;
-    background: none;
+    padding: 0 10px;
+    font: 600 12px var(--font);
+    color: var(--fg);
     text-align: left;
+  }
+  .sort:hover {
+    background: var(--hover);
   }
   .sort .name {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .type {
+    font: 500 10px var(--font);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+    white-space: nowrap;
+  }
   .pk {
-    font-size: 9px;
-    font-weight: 700;
-    color: var(--accent);
-    border: 1px solid currentColor;
-    border-radius: 3px;
-    padding: 0 3px;
-    line-height: 14px;
+    color: #d29922;
   }
   .dir {
+    display: flex;
+    align-items: center;
     margin-left: auto;
     color: var(--accent);
     font-size: 10px;
+    font-weight: 700;
+  }
+  .head.sorted {
+    background: var(--accent-soft);
   }
   .resize {
     position: absolute;
@@ -652,26 +703,78 @@
     cursor: col-resize;
     z-index: 1;
   }
+  .resize:hover {
+    background: var(--accent-solid);
+    opacity: 0.5;
+  }
   .num {
     text-align: right;
   }
   .null {
-    color: var(--fg-muted);
-    font-style: italic;
+    font: 600 10px/28px var(--font);
+    letter-spacing: 0.07em;
+    color: var(--fg-faint);
   }
   .blob {
     color: var(--fg-muted);
+    font-style: italic;
+  }
+  .editor {
+    position: absolute;
+    z-index: 3;
+    height: 28px;
+    margin: 0;
+    padding: 5px 9px;
+    resize: none;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 16px;
+    border: 2px solid var(--accent-solid);
+    border-radius: 3px;
+    box-shadow:
+      0 0 0 4px var(--accent-ring),
+      var(--shadow-md);
+  }
+  .editor:focus {
+    border-color: var(--accent-solid);
+  }
+  .editor.multiline {
+    overflow: auto;
+    height: 132px;
+    resize: vertical;
+  }
+  .empty {
+    position: absolute;
+    inset: 32px 0 0;
+    display: grid;
+    place-items: center;
+    color: var(--fg-faint);
+    pointer-events: none;
   }
   .status {
     display: flex;
-    gap: 6px;
-    padding: 4px 12px;
+    align-items: center;
+    gap: 14px;
+    height: 28px;
+    padding: 0 16px 0 20px;
     border-top: 1px solid var(--border);
-    background: var(--bg-alt);
+    background: var(--surface);
     color: var(--fg-muted);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .status span + span:not(.time)::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 3px;
+    margin: 0 10px 2px -4px;
+    border-radius: 50%;
+    background: var(--fg-faint);
   }
   .time {
     margin-left: auto;
+    color: var(--fg-faint);
   }
 </style>

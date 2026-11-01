@@ -1,6 +1,9 @@
 <script lang="ts">
+  import type { SchemaObjectType } from '../../../shared/api'
+  import { highlightSql } from '../lib/highlight'
   import { app, type Tab } from '../lib/state.svelte'
   import DataGrid from './DataGrid.svelte'
+  import Icon, { type IconName } from './Icon.svelte'
   import SchemaEditor from './SchemaEditor.svelte'
 
   let { tab }: { tab: Tab } = $props()
@@ -13,7 +16,12 @@
   )
   let chosen = $state<Pane>('data')
   let pane = $derived(panes.includes(chosen) ? chosen : panes[0])
-  const labels: Record<Pane, string> = { data: 'Data', structure: 'Structure', sql: 'SQL' }
+  const panesInfo: Record<Pane, { label: string; icon: IconName }> = {
+    data: { label: 'Data', icon: 'table' },
+    structure: { label: 'Structure', icon: 'columns' },
+    sql: { label: 'SQL', icon: 'code' }
+  }
+  const typeIcons: Record<SchemaObjectType, IconName> = { table: 'table', view: 'view', index: 'index', trigger: 'trigger' }
 
   // The console pulls in CodeMirror; load it on first use to keep startup fast.
   const loadConsole = () => import('./SqlConsole.svelte')
@@ -25,37 +33,55 @@
       {#key tab.tabId}<SqlConsole {tab} />{/key}
     {/await}
   {:else if tab.mode === 'create'}
-    <header><h1>New table</h1></header>
+    <header class="view-header">
+      <div class="title">
+        <span class="title-icon"><Icon name="plus" /></span>
+        <h1>New table</h1>
+      </div>
+    </header>
     <SchemaEditor {tab} table={null} />
   {:else if obj}
-    <header>
-      <h1>{obj.name}</h1>
-      <span class="meta">
-        {obj.type}{#if obj.type === 'index' || obj.type === 'trigger'} on {obj.tableName}{/if}
-      </span>
-      <div class="history">
-        <button
-          onclick={app.undo}
-          disabled={!tab.canUndo}
-          title={tab.undoLabel ? `Undo ${tab.undoLabel}` : 'Nothing to undo'}
-          aria-label="Undo"
-        >↶</button>
-        <button
-          onclick={app.redo}
-          disabled={!tab.canRedo}
-          title={tab.redoLabel ? `Redo ${tab.redoLabel}` : 'Nothing to redo'}
-          aria-label="Redo"
-        >↷</button>
+    <header class="view-header">
+      <div class="title">
+        <span class="title-icon"><Icon name={typeIcons[obj.type]} /></span>
+        <h1>{obj.name}</h1>
+        <span class="badge">{obj.type}</span>
+        {#if obj.type === 'index' || obj.type === 'trigger'}
+          <span class="on">on <strong>{obj.tableName}</strong></span>
+        {/if}
       </div>
-      {#if panes.length > 1}
-        <div class="panes" role="tablist">
-          {#each panes as p (p)}
-            <button role="tab" aria-selected={pane === p} class:on={pane === p} onclick={() => (chosen = p)}>
-              {labels[p]}
-            </button>
-          {/each}
+      <div class="actions">
+        <div class="history">
+          <button
+            class="btn ghost icon"
+            onclick={app.undo}
+            disabled={!tab.canUndo}
+            title={tab.undoLabel ? `Undo ${tab.undoLabel}` : 'Nothing to undo'}
+            aria-label="Undo"
+          >
+            <Icon name="undo" />
+          </button>
+          <button
+            class="btn ghost icon"
+            onclick={app.redo}
+            disabled={!tab.canRedo}
+            title={tab.redoLabel ? `Redo ${tab.redoLabel}` : 'Nothing to redo'}
+            aria-label="Redo"
+          >
+            <Icon name="redo" />
+          </button>
         </div>
-      {/if}
+        {#if panes.length > 1}
+          <div class="segmented" role="tablist">
+            {#each panes as p (p)}
+              <button role="tab" aria-selected={pane === p} onclick={() => (chosen = p)}>
+                <Icon name={panesInfo[p].icon} size={14} />
+                {panesInfo[p].label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </header>
     {#key `${tab.tabId}/${obj.name}`}
       {#if pane === 'data'}
@@ -63,11 +89,16 @@
       {:else if pane === 'structure'}
         <SchemaEditor {tab} table={obj.name} />
       {:else}
-        <pre>{obj.sql ?? '-- (no SQL; internal object)'}</pre>
+        <div class="sql-pane">
+          <pre class="code">{@html highlightSql(obj.sql ?? '-- (no SQL; internal object)')}</pre>
+        </div>
       {/if}
     {/key}
   {:else}
-    <p class="placeholder">Select an object from the sidebar.</p>
+    <div class="placeholder">
+      <Icon name="table" size={28} />
+      <p>Select a table from the sidebar</p>
+    </div>
   {/if}
 </main>
 
@@ -77,64 +108,70 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    background: var(--bg);
   }
-  header {
+  .view-header {
     display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 12px 12px 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 56px;
+    padding: 10px 16px 10px 20px;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .title-icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    flex-shrink: 0;
   }
   h1 {
-    font-size: 16px;
-    margin: 0;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .meta,
-  .placeholder {
+  .on {
     color: var(--fg-muted);
+    white-space: nowrap;
   }
-  .placeholder {
-    padding: 16px 20px;
+  .on strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
   }
   .history {
-    margin-left: auto;
     display: flex;
-    gap: 4px;
+    gap: 2px;
   }
-  .history button {
-    padding: 2px 8px;
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .panes {
-    display: flex;
-  }
-  .panes button {
-    border-radius: 0;
-    padding: 3px 12px;
-  }
-  .panes button:first-child {
-    border-radius: 4px 0 0 4px;
-  }
-  .panes button:last-child {
-    border-radius: 0 4px 4px 0;
-  }
-  .panes button + button {
-    border-left: none;
-  }
-  .panes button.on {
-    background: var(--bg-active);
-  }
-  pre {
-    margin: 0 12px 12px;
+  .sql-pane {
+    flex: 1;
     overflow: auto;
-    font-family: var(--mono);
-    font-size: 12px;
-    background: var(--bg-alt);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 12px;
-    white-space: pre-wrap;
+    padding: 4px 20px 20px;
+  }
+  .placeholder {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--fg-faint);
   }
 </style>

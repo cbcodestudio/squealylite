@@ -33,12 +33,12 @@ test('edit, undo, insert, delete and save', async () => {
   if (process.env.SCREENSHOT) await win.screenshot({ path: process.env.SCREENSHOT })
   await win.getByLabel('Edit name').press('Enter')
   await expect(cell('Ada Lovelace')).toBeVisible()
-  await expect(tab).toContainText('●')
+  await expect(tab.getByLabel('unsaved changes')).toBeVisible()
 
   // Undo returns to the saved state, so the tab is clean again; redo re-applies.
   await win.getByRole('button', { name: 'Undo' }).click()
   await expect(cell('Ada')).toBeVisible()
-  await expect(tab).not.toContainText('●')
+  await expect(tab.getByLabel('unsaved changes')).toHaveCount(0)
   await win.getByRole('button', { name: 'Redo' }).click()
   await expect(cell('Ada Lovelace')).toBeVisible()
 
@@ -49,7 +49,7 @@ test('edit, undo, insert, delete and save', async () => {
   await expect(cell('9')).toBeVisible()
 
   // Insert, then delete via the row gutter.
-  await win.getByRole('button', { name: '+ Row' }).click()
+  await win.getByRole('button', { name: 'Add row' }).click()
   await expect(status).toContainText('3 rows')
   await win.getByRole('rowheader', { name: '3' }).click()
   await win.keyboard.press('Delete')
@@ -62,7 +62,7 @@ test('edit, undo, insert, delete and save', async () => {
   await expect(cell('Grace')).toBeVisible()
 
   await clickMenu(app, 'File', 'Save')
-  await expect(tab).not.toContainText('●')
+  await expect(tab.getByLabel('unsaved changes')).toHaveCount(0)
   await app.close()
 
   const saved = new Database(path, { readonly: true })

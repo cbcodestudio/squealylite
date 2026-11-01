@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import type { ColumnInfo, CsvOptions, CsvPreview, ImportTarget } from '../../../shared/api'
   import { app, type Tab } from '../lib/state.svelte'
+  import Icon from './Icon.svelte'
 
   let { tab }: { tab: Tab } = $props()
 
@@ -96,100 +97,116 @@
 {#if file}
   <div class="backdrop">
     <div class="dialog" role="dialog" aria-modal="true" aria-label="Import CSV">
-      <h2>Import {file.name}</h2>
-
-      <div class="row">
-        <label>
-          Delimiter
-          <select bind:value={delimiter}>
-            {#each DELIMITERS as [value, label] (value)}<option {value}>{label}</option>{/each}
-          </select>
-        </label>
-        {#if preview && !delimiter}<span class="muted">detected {DELIMITERS.find(([v]) => v === preview!.delimiter)?.[1] ?? preview.delimiter}</span>{/if}
-        <label><input type="checkbox" bind:checked={header} /> First row is a header</label>
-        <label><input type="checkbox" bind:checked={emptyAsNull} /> Empty fields as NULL</label>
+      <div class="dialog-header">
+        <div class="head">
+          <span class="head-icon"><Icon name="import" /></span>
+          <div>
+            <h2>Import {file.name}</h2>
+            <p>Review how the file is read, then choose where the rows go.</p>
+          </div>
+        </div>
       </div>
 
-      {#if preview}
-        <div class="preview">
-          <table>
-            <thead>
-              <tr>{#each preview.columns as c, i (i)}<th>{c}</th>{/each}</tr>
-            </thead>
-            <tbody>
-              {#each preview.rows as r, ri (ri)}
-                <tr>{#each preview.columns as _c, i (i)}<td>{r[i] ?? ''}</td>{/each}</tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <p class="muted">Showing the first {preview.rows.length} rows.</p>
-
-        <div class="row">
-          <label><input type="radio" bind:group={mode} value="new" /> New table</label>
-          <label>
-            <input type="radio" bind:group={mode} value="existing" disabled={tableNames.length === 0} /> Existing table
-          </label>
-        </div>
-
-        {#if mode === 'new'}
-          <label class="row">Table name <input bind:value={newName} aria-label="New table name" /></label>
-          <table class="columns">
-            <thead><tr><th>CSV column</th><th>Column name</th><th>Type</th></tr></thead>
-            <tbody>
-              {#each newColumns as c, i (i)}
-                <tr>
-                  <td class="muted">{preview.columns[i]}</td>
-                  <td><input bind:value={c.name} aria-label="Name for column {i + 1}" /></td>
-                  <td>
-                    <select bind:value={c.type} aria-label="Type for column {i + 1}">
-                      {#each ['INTEGER', 'REAL', 'TEXT', 'NUMERIC', 'BLOB', ''] as t (t)}
-                        <option value={t}>{t || '(none)'}</option>
-                      {/each}
-                    </select>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <label class="row">
-            Table
-            <select bind:value={existing} aria-label="Target table">
-              <option value="" disabled>Choose…</option>
-              {#each tableNames as n (n)}<option value={n}>{n}</option>{/each}
+      <div class="dialog-body">
+        <div class="options">
+          <label class="field">
+            <span class="field-label">Delimiter</span>
+            <select bind:value={delimiter}>
+              {#each DELIMITERS as [value, label] (value)}<option {value}>{label}</option>{/each}
             </select>
           </label>
-          {#if existing}
-            <table class="columns">
-              <thead><tr><th>CSV column</th><th>Imports into</th></tr></thead>
+          {#if preview && !delimiter}
+            <span class="badge accent detected">
+              detected {DELIMITERS.find(([v]) => v === preview!.delimiter)?.[1] ?? preview.delimiter}
+            </span>
+          {/if}
+          <label class="check"><input type="checkbox" bind:checked={header} /> First row is a header</label>
+          <label class="check"><input type="checkbox" bind:checked={emptyAsNull} /> Empty fields as NULL</label>
+        </div>
+
+        {#if preview}
+          <div class="preview">
+            <table class="data-table">
+              <thead>
+                <tr>{#each preview.columns as c, i (i)}<th>{c}</th>{/each}</tr>
+              </thead>
               <tbody>
-                {#each preview.columns as c, i (i)}
+                {#each preview.rows as r, ri (ri)}
+                  <tr>{#each preview.columns as _c, i (i)}<td>{r[i] ?? ''}</td>{/each}</tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <p class="caption">Previewing the first {preview.rows.length} rows.</p>
+
+          <div class="segmented target" role="radiogroup" aria-label="Import into">
+            <label class:on={mode === 'new'}>
+              <input type="radio" bind:group={mode} value="new" /> <Icon name="plus" size={14} /> New table
+            </label>
+            <label class:on={mode === 'existing'} class:disabled={tableNames.length === 0}>
+              <input type="radio" bind:group={mode} value="existing" disabled={tableNames.length === 0} />
+              <Icon name="table" size={14} /> Existing table
+            </label>
+          </div>
+
+          {#if mode === 'new'}
+            <label class="field">
+              <span class="field-label">Table name</span>
+              <input class="table-name" bind:value={newName} aria-label="New table name" />
+            </label>
+            <table class="mapping">
+              <thead><tr><th>CSV column</th><th>Column name</th><th>Type</th></tr></thead>
+              <tbody>
+                {#each newColumns as c, i (i)}
                   <tr>
-                    <td>{c}</td>
+                    <td class="source">{preview.columns[i]}</td>
+                    <td><input bind:value={c.name} aria-label="Name for column {i + 1}" /></td>
                     <td>
-                      <select
-                        value={mapping[i] ?? ''}
-                        onchange={(e) => (mapping[i] = e.currentTarget.value || null)}
-                        aria-label="Target for {c}"
-                      >
-                        <option value="">(skip)</option>
-                        {#each existingColumns as x (x.name)}<option value={x.name}>{x.name}</option>{/each}
+                      <select bind:value={c.type} aria-label="Type for column {i + 1}">
+                        {#each ['INTEGER', 'REAL', 'TEXT', 'NUMERIC', 'BLOB', ''] as t (t)}
+                          <option value={t}>{t || '(none)'}</option>
+                        {/each}
                       </select>
                     </td>
                   </tr>
                 {/each}
               </tbody>
             </table>
+          {:else}
+            <label class="field">
+              <span class="field-label">Table</span>
+              <select class="table-name" bind:value={existing} aria-label="Target table">
+                <option value="" disabled>Choose…</option>
+                {#each tableNames as n (n)}<option value={n}>{n}</option>{/each}
+              </select>
+            </label>
+            {#if existing}
+              <table class="mapping">
+                <thead><tr><th>CSV column</th><th>Imports into</th></tr></thead>
+                <tbody>
+                  {#each preview.columns as c, i (i)}
+                    <tr>
+                      <td class="source">{c}</td>
+                      <td>
+                        <select value={mapping[i] ?? ''} onchange={(e) => (mapping[i] = e.currentTarget.value || null)} aria-label="Target for {c}">
+                          <option value="">(skip)</option>
+                          {#each existingColumns as x (x.name)}<option value={x.name}>{x.name}</option>{/each}
+                        </select>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
           {/if}
         {/if}
-      {/if}
+      </div>
 
-      <div class="buttons">
-        <span class="muted">The import runs in one transaction and can be undone.</span>
-        <button onclick={close} disabled={busy}>Cancel</button>
+      <div class="dialog-footer">
+        <span class="spacer">Runs in one transaction and can be undone.</span>
+        <button class="btn" onclick={close} disabled={busy}>Cancel</button>
         <button
-          class="primary"
+          class="btn primary"
           onclick={runImport}
           disabled={busy || !preview || (mode === 'existing' && (!existing || mapping.every((m) => m === null)))}
         >
@@ -201,113 +218,112 @@
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgb(0 0 0 / 0.35);
-  }
   .dialog {
-    width: min(820px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
-    overflow: auto;
+    width: min(820px, 100%);
+  }
+  .head {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+    gap: 12px;
   }
-  h2 {
-    margin: 0;
-    font-size: 15px;
+  .head-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    flex-shrink: 0;
   }
-  .row {
+  .options {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
+    align-items: flex-end;
+    gap: 18px;
   }
-  label {
+  .options .check {
+    height: var(--control-h);
+  }
+  .detected {
+    align-self: center;
+    margin-top: 18px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-label {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .table-name {
+    width: 280px;
+  }
+  .preview {
+    max-height: 230px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .caption {
+    margin-top: -8px;
+    color: var(--fg-faint);
+    font-size: 12px;
+  }
+  .target {
+    align-self: flex-start;
+  }
+  .target label {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-  input:not([type='checkbox']):not([type='radio']),
-  select {
-    font: inherit;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 3px 6px;
-  }
-  .muted {
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 6px;
     color: var(--fg-muted);
-    font-size: 12px;
-    margin: 0;
+    font-weight: 500;
   }
-  .preview {
-    max-height: 220px;
-    overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+  .target label.on {
+    background: var(--raised);
+    color: var(--fg);
+    box-shadow:
+      var(--shadow-sm),
+      0 0 0 1px var(--border);
   }
-  table {
-    border-collapse: collapse;
-    font-size: 12px;
+  .target label:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
-  .preview th,
-  .preview td {
-    padding: 3px 8px;
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-    max-width: 240px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-family: var(--mono);
+  .target label.disabled {
+    opacity: 0.45;
   }
-  .preview th {
-    position: sticky;
-    top: 0;
-    background: var(--bg-alt);
-    font-family: inherit;
-    text-align: left;
+  .target input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
   }
-  .columns {
+  .mapping {
     align-self: flex-start;
+    border-collapse: collapse;
   }
-  .columns th {
+  .mapping th {
+    padding: 0 16px 6px 0;
     text-align: left;
+    font-size: 11.5px;
+    font-weight: 500;
     color: var(--fg-muted);
-    font-weight: 600;
-    padding: 2px 8px 2px 0;
   }
-  .columns td {
-    padding: 2px 8px 2px 0;
+  .mapping td {
+    padding: 3px 16px 3px 0;
   }
-  .buttons {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
+  .mapping input,
+  .mapping select {
+    width: 200px;
   }
-  .buttons .muted {
-    margin-right: auto;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .source {
+    font: 12px var(--mono);
+    color: var(--fg-muted);
+    min-width: 120px;
   }
 </style>

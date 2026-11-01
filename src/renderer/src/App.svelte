@@ -5,9 +5,11 @@
   import Sidebar from './components/Sidebar.svelte'
   import ObjectView from './components/ObjectView.svelte'
   import ImportWizard from './components/ImportWizard.svelte'
+  import Icon from './components/Icon.svelte'
 
   let dragging = $state(false)
   let recent = $state<{ name: string; folder: string }[]>([])
+  const OPEN_KEY = navigator.platform.startsWith('Mac') ? '⌘O' : 'Ctrl O'
 
   // Refresh the recent list whenever the start screen shows.
   $effect(() => {
@@ -45,25 +47,17 @@
 
 <div
   class="shell"
-  class:dragging
   role="application"
   ondragover={(e) => {
     e.preventDefault()
     dragging = true
   }}
-  ondragleave={() => (dragging = false)}
+  ondragleave={(e) => {
+    if (!e.relatedTarget) dragging = false
+  }}
   ondrop={onDrop}
 >
   <TabBar />
-  {#if app.error}
-    <div class="error" role="alert">
-      <span>{app.error}</span>
-      <button onclick={() => (app.error = null)}>Dismiss</button>
-    </div>
-  {/if}
-  {#if app.notice}
-    <div class="notice" role="status">{app.notice}</div>
-  {/if}
   {#if app.active}
     <div class="workspace">
       <Sidebar tab={app.active} />
@@ -73,91 +67,235 @@
       {#key app.active.tabId}<ImportWizard tab={app.active} />{/key}
     {/if}
   {:else}
-    <div class="empty">
-      <p>Open a SQLite database to get started.</p>
-      <button onclick={app.open}>Open database…</button>
-      <p class="hint">or drop a file here</p>
+    <div class="welcome">
+      <div class="hero">
+        <div class="mark"><Icon name="database" size={26} /></div>
+        <h1>SQLite Editor</h1>
+        <p class="lead">Browse, edit and reshape SQLite databases. Changes stay in memory until you save.</p>
+        <button class="btn primary lg" onclick={app.open}>
+          <Icon name="folder" /> Open database… <span class="kbd">{OPEN_KEY}</span>
+        </button>
+        <p class="hint">or drop a database file anywhere in this window</p>
+      </div>
       {#if recent.length > 0}
-        <h2>Recent</h2>
-        <ul class="recent">
-          {#each recent as r, i (i)}
-            <li>
-              <button onclick={() => app.openRecent(i)}>
-                {r.name} <span class="hint">{r.folder}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+        <section class="recent">
+          <h2 class="label">Recent</h2>
+          <ul>
+            {#each recent as r, i (i)}
+              <li>
+                <button onclick={() => app.openRecent(i)}>
+                  <span class="file-icon"><Icon name="file" size={15} /></span>
+                  <span class="name">{r.name}</span>
+                  <span class="folder">{r.folder}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
       {/if}
     </div>
   {/if}
+
+  {#if dragging}
+    <div class="drop">
+      <div class="drop-card"><Icon name="database" size={22} /> Drop to open</div>
+    </div>
+  {/if}
+
+  <div class="toasts">
+    {#if app.error}
+      <div class="toast error" role="alert">
+        <span class="toast-icon"><Icon name="alert" /></span>
+        <span class="msg">{app.error}</span>
+        <button class="btn ghost icon sm" onclick={() => (app.error = null)} aria-label="Dismiss">
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+    {/if}
+    {#if app.notice}
+      <div class="toast" role="status">
+        <span class="toast-icon ok"><Icon name="check" /></span>
+        <span class="msg">{app.notice}</span>
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
   .shell {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
-  }
-  .dragging {
-    outline: 2px dashed var(--accent);
-    outline-offset: -4px;
   }
   .workspace {
     flex: 1;
     display: flex;
     min-height: 0;
   }
-  .empty {
+
+  /* Welcome screen */
+  .welcome {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 36px;
+    padding: 32px;
+    background:
+      radial-gradient(60% 50% at 50% 0%, var(--accent-soft), transparent 70%),
+      var(--bg);
+    overflow: auto;
+  }
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    animation: slide-up 0.35s var(--ease);
+  }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 18px;
+    border-radius: 16px;
+    color: #fff;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--accent-solid) 70%, #fff), var(--accent-solid));
+    box-shadow:
+      0 10px 24px -8px color-mix(in srgb, var(--accent-solid) 70%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+  .hero h1 {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    max-width: 360px;
+    margin: 8px 0 22px;
     color: var(--fg-muted);
+    font-size: 13.5px;
   }
   .hint {
+    margin-top: 12px;
+    color: var(--fg-faint);
     font-size: 12px;
   }
-  .empty h2 {
-    margin: 20px 0 0;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
   .recent {
+    width: min(440px, 100%);
+    animation: slide-up 0.45s var(--ease);
+  }
+  .recent h2 {
+    padding: 0 10px 8px;
+  }
+  .recent ul {
     list-style: none;
     margin: 0;
-    padding: 0;
-    min-width: 280px;
+    padding: 4px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
   }
   .recent button {
     width: 100%;
     display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    border: none;
-    background: none;
-    color: var(--fg);
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: var(--radius);
     text-align: left;
   }
   .recent button:hover {
-    background: var(--bg-hover);
+    background: var(--hover);
   }
-  .notice {
-    padding: 6px 12px;
-    color: var(--accent);
-    border-bottom: 1px solid var(--border);
+  .file-icon {
+    color: var(--fg-faint);
   }
-  .error {
+  .recent .name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recent .folder {
+    margin-left: auto;
+    color: var(--fg-faint);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Drag and drop */
+  .drop {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter: blur(2px);
+    border: 2px dashed var(--accent-solid);
+    border-radius: 10px;
+    pointer-events: none;
+    animation: fade-in 0.12s ease-out;
+  }
+  .drop-card {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 12px;
+    gap: 10px;
+    padding: 14px 20px;
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: var(--shadow-md);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Toasts */
+  .toasts {
+    position: fixed;
+    right: 16px;
+    bottom: 40px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 260px;
+    max-width: 460px;
+    padding: 10px 10px 10px 12px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    pointer-events: auto;
+    animation: slide-up 0.2s var(--ease);
+  }
+  .toast-icon {
+    padding-top: 1px;
     color: var(--danger);
-    border-bottom: 1px solid var(--border);
+  }
+  .toast-icon.ok {
+    color: var(--success);
+  }
+  .msg {
+    flex: 1;
+    padding: 1px 0;
+    line-height: 1.45;
+    user-select: text;
+    overflow-wrap: anywhere;
+  }
+  .toast .btn {
+    margin: -2px -2px -2px 0;
   }
 </style>

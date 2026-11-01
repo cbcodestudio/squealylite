@@ -29,7 +29,7 @@ test('edit a table schema, undo it, and create a new table', async () => {
   const names = win.getByLabel('Column name')
   await names.nth(1).fill('mail')
   await win.getByLabel('mail type').fill('VARCHAR(200)')
-  await win.getByRole('button', { name: '+ Column' }).click()
+  await win.getByRole('button', { name: 'Add column' }).click()
   await names.nth(2).fill('age')
   await win.getByLabel('age type').fill('INT')
   await win.getByLabel('age default').fill('0')
@@ -54,7 +54,7 @@ test('edit a table schema, undo it, and create a new table', async () => {
   // Create a new table.
   await nav.getByRole('button', { name: 'New table' }).click()
   await win.getByLabel('Table name').fill('tags')
-  await win.getByRole('button', { name: '+ Column' }).click()
+  await win.getByRole('button', { name: 'Add column' }).click()
   await win.getByLabel('Column name').nth(1).fill('label')
   await win.getByLabel('label not null').check()
   await win.getByRole('button', { name: 'Review & create…' }).click()
@@ -70,7 +70,7 @@ test('edit a table schema, undo it, and create a new table', async () => {
   await expect(win.getByRole('alert')).toContainText('Duplicate column name')
 
   await clickMenu(app, 'File', 'Save')
-  await expect(win.getByRole('tab', { name: /app\.db/ })).not.toContainText('●')
+  await expect(win.getByRole('tab', { name: /app\.db/ }).getByLabel('unsaved changes')).toHaveCount(0)
   await app.close()
 
   const saved = new Database(path, { readonly: true })
