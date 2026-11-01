@@ -1,4 +1,4 @@
-import type { SchemaObject, SessionInfo } from '../../../shared/api'
+import type { SchemaObject, SessionInfo, StatementResult } from '../../../shared/api'
 
 export interface Tab extends SessionInfo {
   objects: SchemaObject[]
@@ -6,8 +6,10 @@ export interface Tab extends SessionInfo {
   counts: Record<string, number>
   /** Bumped after every change to the data so views reload. */
   version: number
-  /** The schema editor is open for a new table. */
-  creating: boolean
+  /** What the main area shows: the selected object, the new-table editor, or the SQL console. */
+  mode: 'object' | 'create' | 'console'
+  /** SQL console contents, kept while switching views. */
+  console: { text: string; results: StatementResult[]; running: boolean }
 }
 
 function isTextField(el: Element | null): boolean {
@@ -50,7 +52,10 @@ class AppState {
   private async adopt(info: SessionInfo | null | undefined): Promise<void> {
     if (!info) return
     if (!this.tabs.some((t) => t.tabId === info.tabId)) {
-      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0, creating: false })
+      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0,
+        mode: 'object',
+        console: { text: '', results: [], running: false }
+      })
       await this.refresh(info.tabId)
     }
     this.activeId = info.tabId
@@ -110,17 +115,21 @@ class AppState {
     else if (this.active?.canRedo) void this.mutate((id) => window.api.db(id, 'redo', undefined))
   }
 
+  openConsole = () => {
+    if (this.active) this.active.mode = 'console'
+  }
+
   newTable = () => {
     const tab = this.active
     if (!tab) return
-    tab.creating = true
+    tab.mode = 'create'
     tab.selected = null
   }
 
   select = (name: string) => {
     const tab = this.active
     if (!tab) return
-    tab.creating = false
+    tab.mode = 'object'
     tab.selected = name
     this.loadCount(tab, name)
   }

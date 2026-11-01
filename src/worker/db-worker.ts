@@ -121,6 +121,10 @@ const handlers: Handlers = {
     requireSession().mutateSchema(`${verb} table ${draft.table.name}`, (db) => applyPlan(db, p))
   },
 
+  execute({ sql, maxRows }) {
+    return requireSession().runScript(sql, maxRows)
+  },
+
   dropTable({ table }) {
     readTable(requireDb(), table)
     requireSession().mutateSchema(`Drop table ${table}`, (db) => db.exec(`DROP TABLE ${quoteIdent(table)}`))

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
-import type { SessionState } from '../shared/api'
+import type { SessionState, StatementResult } from '../shared/api'
+import { runScript, splitStatements } from './console'
 import { hasSideEffects, runOps } from './edits'
 import { History, type Change, type SqlChange } from './history'
 import { loadIntoMemory, openImage, saveToFile } from './session'
@@ -72,6 +73,19 @@ export class DbSession {
       throw e
     }
     this.history.record({ kind: 'snapshot', label, image })
+  }
+
+  /**
+   * Run a SQL script. If any statement can write, a snapshot is taken first so
+   * the whole run is one undo step (also covering statements before an error).
+   */
+  runScript(sql: string, maxRows: number): StatementResult[] {
+    let image: Buffer | null = null
+    const results = runScript(this.current, splitStatements(sql), maxRows, () => {
+      image = this.current.serialize()
+    })
+    if (image) this.history.record({ kind: 'snapshot', label: 'Run SQL', image })
+    return results
   }
 
   undo(): string | null {

@@ -142,7 +142,7 @@
     const ok = await app.mutate(
       (id) => window.api.db(id, 'applySchema', { draft: d }),
       (t) => {
-        t.creating = false
+        t.mode = 'object'
         t.selected = d.table.name
       }
     )

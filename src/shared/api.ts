@@ -91,6 +91,11 @@ export interface RowPage {
   rows: CellValue[][]
 }
 
+export type StatementResult =
+  | { kind: 'rows'; sql: string; columns: string[]; rows: CellValue[][]; truncated: boolean; ms: number }
+  | { kind: 'changes'; sql: string; changes: number; ms: number }
+  | { kind: 'error'; sql: string; message: string; ms: number }
+
 /** Methods implemented by the DB worker: name → [args, result]. */
 export interface WorkerMethods {
   open: [{ path: string }, { sqliteVersion: string }]
@@ -109,6 +114,7 @@ export interface WorkerMethods {
   planSchema: [{ draft: SchemaDraft }, SchemaPlan]
   applySchema: [{ draft: SchemaDraft }, void]
   dropTable: [{ table: string }, void]
+  execute: [{ sql: string; maxRows: number }, StatementResult[]]
 }
 
 export type WorkerMethod = keyof WorkerMethods
@@ -130,7 +136,8 @@ export const RENDERER_METHODS = [
   'getSchema',
   'planSchema',
   'applySchema',
-  'dropTable'
+  'dropTable',
+  'execute'
 ] as const satisfies readonly WorkerMethod[]
 export type RendererMethod = (typeof RENDERER_METHODS)[number]
 

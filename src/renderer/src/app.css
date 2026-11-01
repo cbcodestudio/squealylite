@@ -9,6 +9,11 @@
   --accent: #2f6fdb;
   --danger: #c2372f;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  --syn-keyword: #8b2fc9;
+  --syn-string: #1a7f37;
+  --syn-number: #b35900;
+  --syn-comment: #8a8f98;
+  --syn-type: #0b6bcb;
   color-scheme: light;
 }
 
@@ -23,6 +28,11 @@
     --border: #363a42;
     --accent: #6a9cf0;
     --danger: #f07167;
+    --syn-keyword: #c792ea;
+    --syn-string: #a5d6a7;
+    --syn-number: #f5b971;
+    --syn-comment: #7f8794;
+    --syn-type: #82aaff;
     color-scheme: dark;
   }
 }

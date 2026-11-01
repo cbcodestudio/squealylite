@@ -13,6 +13,9 @@
 </script>
 
 <nav class="sidebar" aria-label="Schema objects">
+  <button class="console" class:selected={tab.mode === 'console'} onclick={app.openConsole}>
+    <span class="name">SQL console</span>
+  </button>
   {#each groups as group (group.type)}
     {@const items = tab.objects.filter((o) => o.type === group.type)}
     {#if items.length > 0 || group.type === 'table'}
@@ -25,7 +28,7 @@
       <ul>
         {#each items as obj (obj.name)}
           <li>
-            <button class:selected={tab.selected === obj.name} onclick={() => app.select(obj.name)}>
+            <button class:selected={tab.mode === 'object' && tab.selected === obj.name} onclick={() => app.select(obj.name)}>
               <span class="name">{obj.name}</span>
               {#if tab.counts[obj.name] !== undefined}
                 <span class="count">{tab.counts[obj.name].toLocaleString()}</span>
@@ -54,6 +57,10 @@
     letter-spacing: 0.04em;
     color: var(--fg-muted);
     margin: 10px 12px 4px;
+  }
+  .console {
+    font-weight: 600;
+    margin-bottom: 4px;
   }
   h2 .add {
     display: inline;
