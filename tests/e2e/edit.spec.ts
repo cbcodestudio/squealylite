@@ -34,6 +34,7 @@ test('edit, undo, insert, delete and save', async () => {
   delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({ args: ['out/main/index.js', path], env })
   const win = await app.firstWindow()
+  win.setDefaultTimeout(5_000)
   await win.getByRole('navigation', { name: 'Schema objects' }).getByRole('button', { name: /people/ }).click()
 
   const tab = win.getByRole('tab', { name: /people\.db/ })

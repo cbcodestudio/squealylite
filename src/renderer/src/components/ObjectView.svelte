@@ -1,20 +1,30 @@
 <script lang="ts">
   import { app, type Tab } from '../lib/state.svelte'
   import DataGrid from './DataGrid.svelte'
+  import SchemaEditor from './SchemaEditor.svelte'
 
   let { tab }: { tab: Tab } = $props()
 
+  type Pane = 'data' | 'structure' | 'sql'
+
   let obj = $derived(tab.objects.find((o) => o.name === tab.selected) ?? null)
-  let hasData = $derived(obj?.type === 'table' || obj?.type === 'view')
-  let pane = $state<'data' | 'sql'>('data')
+  let panes = $derived<Pane[]>(
+    obj?.type === 'table' ? ['data', 'structure', 'sql'] : obj?.type === 'view' ? ['data', 'sql'] : ['sql']
+  )
+  let chosen = $state<Pane>('data')
+  let pane = $derived(panes.includes(chosen) ? chosen : panes[0])
+  const labels: Record<Pane, string> = { data: 'Data', structure: 'Structure', sql: 'SQL' }
 </script>
 
 <main class="view">
-  {#if obj}
+  {#if tab.creating}
+    <header><h1>New table</h1></header>
+    <SchemaEditor {tab} table={null} />
+  {:else if obj}
     <header>
       <h1>{obj.name}</h1>
       <span class="meta">
-        {obj.type}{#if !hasData} on {obj.tableName}{/if}
+        {obj.type}{#if obj.type === 'index' || obj.type === 'trigger'} on {obj.tableName}{/if}
       </span>
       <div class="history">
         <button
@@ -30,24 +40,25 @@
           aria-label="Redo"
         >↷</button>
       </div>
-      {#if hasData}
+      {#if panes.length > 1}
         <div class="panes" role="tablist">
-          <button role="tab" aria-selected={pane === 'data'} class:on={pane === 'data'} onclick={() => (pane = 'data')}>
-            Data
-          </button>
-          <button role="tab" aria-selected={pane === 'sql'} class:on={pane === 'sql'} onclick={() => (pane = 'sql')}>
-            SQL
-          </button>
+          {#each panes as p (p)}
+            <button role="tab" aria-selected={pane === p} class:on={pane === p} onclick={() => (chosen = p)}>
+              {labels[p]}
+            </button>
+          {/each}
         </div>
       {/if}
     </header>
-    {#if hasData && pane === 'data'}
-      {#key `${tab.tabId}/${obj.name}`}
+    {#key `${tab.tabId}/${obj.name}`}
+      {#if pane === 'data'}
         <DataGrid tabId={tab.tabId} table={obj.name} version={tab.version} />
-      {/key}
-    {:else}
-      <pre>{obj.sql ?? '-- (no SQL; internal object)'}</pre>
-    {/if}
+      {:else if pane === 'structure'}
+        <SchemaEditor {tab} table={obj.name} />
+      {:else}
+        <pre>{obj.sql ?? '-- (no SQL; internal object)'}</pre>
+      {/if}
+    {/key}
   {:else}
     <p class="placeholder">Select an object from the sidebar.</p>
   {/if}
@@ -101,6 +112,8 @@
   }
   .panes button:last-child {
     border-radius: 0 4px 4px 0;
+  }
+  .panes button + button {
     border-left: none;
   }
   .panes button.on {

@@ -30,6 +30,7 @@ test('opens a database from the command line and lists its objects', async () =>
 
   const app = await launch(path)
   const win = await app.firstWindow()
+  win.setDefaultTimeout(5_000)
 
   await expect(win.getByRole('tab', { name: /shop\.db/ })).toBeVisible()
   const nav = win.getByRole('navigation', { name: 'Schema objects' })
@@ -52,6 +53,7 @@ test('shows an error for a file that is not a database', async () => {
   writeFileSync(path, 'nope'.repeat(500))
   const app = await launch(path)
   const win = await app.firstWindow()
+  win.setDefaultTimeout(5_000)
   await expect(win.getByRole('alert')).toContainText('file is not a database')
   await app.close()
 })

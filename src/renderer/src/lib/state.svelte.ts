@@ -6,6 +6,8 @@ export interface Tab extends SessionInfo {
   counts: Record<string, number>
   /** Bumped after every change to the data so views reload. */
   version: number
+  /** The schema editor is open for a new table. */
+  creating: boolean
 }
 
 function isTextField(el: Element | null): boolean {
@@ -48,7 +50,7 @@ class AppState {
   private async adopt(info: SessionInfo | null | undefined): Promise<void> {
     if (!info) return
     if (!this.tabs.some((t) => t.tabId === info.tabId)) {
-      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0 })
+      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0, creating: false })
       await this.refresh(info.tabId)
     }
     this.activeId = info.tabId
@@ -78,12 +80,16 @@ class AppState {
       if (tab) tab.objects = objects
     })
 
-  /** Run a change against the active database, then refresh everything that shows data. */
-  mutate = async (fn: (tabId: string) => Promise<unknown>): Promise<boolean> => {
+  /**
+   * Run a change against the active database, then refresh everything that shows data.
+   * `onSuccess` runs before the refresh, e.g. to follow a renamed table.
+   */
+  mutate = async (fn: (tabId: string) => Promise<unknown>, onSuccess?: (tab: Tab) => void): Promise<boolean> => {
     const tab = this.active
     if (!tab) return false
     const ok = await this.run(async () => {
       await fn(tab.tabId)
+      onSuccess?.(tab)
       return true
     }, true)
     // Refresh even on failure: a failed call may still have changed history state.
@@ -104,9 +110,17 @@ class AppState {
     else if (this.active?.canRedo) void this.mutate((id) => window.api.db(id, 'redo', undefined))
   }
 
+  newTable = () => {
+    const tab = this.active
+    if (!tab) return
+    tab.creating = true
+    tab.selected = null
+  }
+
   select = (name: string) => {
     const tab = this.active
     if (!tab) return
+    tab.creating = false
     tab.selected = name
     this.loadCount(tab, name)
   }

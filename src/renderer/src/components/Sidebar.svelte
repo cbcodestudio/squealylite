@@ -16,7 +16,12 @@
   {#each groups as group (group.type)}
     {@const items = tab.objects.filter((o) => o.type === group.type)}
     {#if items.length > 0 || group.type === 'table'}
-      <h2>{group.label} <span class="count">{items.length}</span></h2>
+      <h2>
+        {group.label} <span class="count">{items.length}</span>
+        {#if group.type === 'table'}
+          <button class="add" onclick={app.newTable} title="New table" aria-label="New table">+</button>
+        {/if}
+      </h2>
       <ul>
         {#each items as obj (obj.name)}
           <li>
@@ -49,6 +54,15 @@
     letter-spacing: 0.04em;
     color: var(--fg-muted);
     margin: 10px 12px 4px;
+  }
+  h2 .add {
+    display: inline;
+    width: auto;
+    float: right;
+    padding: 0 4px;
+    line-height: 1;
+    font-size: 14px;
+    color: var(--fg-muted);
   }
   ul {
     list-style: none;

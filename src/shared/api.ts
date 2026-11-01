@@ -1,5 +1,7 @@
 // Contract shared by the renderer, main process and DB workers.
 
+import type { SchemaDraft, SchemaPlan } from './schema'
+
 export type SchemaObjectType = 'table' | 'view' | 'index' | 'trigger'
 
 export interface SchemaObject {
@@ -103,6 +105,10 @@ export interface WorkerMethods {
   deleteRows: [{ table: string; keys: RowKey[] }, void]
   undo: [void, string | null]
   redo: [void, string | null]
+  getSchema: [{ table: string }, SchemaDraft]
+  planSchema: [{ draft: SchemaDraft }, SchemaPlan]
+  applySchema: [{ draft: SchemaDraft }, void]
+  dropTable: [{ table: string }, void]
 }
 
 export type WorkerMethod = keyof WorkerMethods
@@ -120,7 +126,11 @@ export const RENDERER_METHODS = [
   'insertRow',
   'deleteRows',
   'undo',
-  'redo'
+  'redo',
+  'getSchema',
+  'planSchema',
+  'applySchema',
+  'dropTable'
 ] as const satisfies readonly WorkerMethod[]
 export type RendererMethod = (typeof RENDERER_METHODS)[number]
 

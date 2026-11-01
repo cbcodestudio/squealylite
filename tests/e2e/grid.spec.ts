@@ -25,6 +25,7 @@ async function openItems(): Promise<{ win: Page; close: () => Promise<void> }> {
   delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({ args: ['out/main/index.js', path], env })
   const win = await app.firstWindow()
+  win.setDefaultTimeout(5_000)
   await win.getByRole('navigation', { name: 'Schema objects' }).getByRole('button', { name: /items/ }).click()
   return { win, close: () => app.close() }
 }

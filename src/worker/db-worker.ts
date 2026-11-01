@@ -13,6 +13,10 @@ import { quoteIdent } from '../shared/sql'
 import { countRows, queryRows, tableInfo } from './data'
 import { DbSession } from './db-session'
 import { deleteRows, insertRow, updateCell } from './edits'
+import { applyPlan } from './schema/apply'
+import { readDraft, readTable } from './schema/introspect'
+import { planSchema } from './schema/planner'
+import type { SchemaDraft } from '../shared/schema'
 
 const CLEAN: SessionState = {
   dirty: false,
@@ -32,6 +36,13 @@ function requireSession(): DbSession {
 
 function requireDb(): Database.Database {
   return requireSession().db
+}
+
+function plan(draft: SchemaDraft) {
+  const db = requireDb()
+  const snap = draft.table.originalName === null ? null : readTable(db, draft.table.originalName)
+  const names = db.prepare(`select name from sqlite_schema`).pluck().all() as string[]
+  return planSchema(snap, draft, names)
 }
 
 type Handlers = { [M in WorkerMethod]: (args: WorkerArgs<M>) => WorkerResult<M> | Promise<WorkerResult<M>> }
@@ -93,6 +104,26 @@ const handlers: Handlers = {
 
   redo() {
     return requireSession().redo()
+  },
+
+  getSchema({ table }) {
+    return readDraft(requireDb(), table)
+  },
+
+  planSchema({ draft }) {
+    return plan(draft)
+  },
+
+  applySchema({ draft }) {
+    const p = plan(draft)
+    if (p.statements.length === 0) return
+    const verb = draft.table.originalName === null ? 'Create' : 'Alter'
+    requireSession().mutateSchema(`${verb} table ${draft.table.name}`, (db) => applyPlan(db, p))
+  },
+
+  dropTable({ table }) {
+    readTable(requireDb(), table)
+    requireSession().mutateSchema(`Drop table ${table}`, (db) => db.exec(`DROP TABLE ${quoteIdent(table)}`))
   }
 }
 

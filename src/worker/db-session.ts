@@ -58,6 +58,22 @@ export class DbSession {
     }
   }
 
+  /**
+   * Run a schema change, recorded as a whole-database snapshot. If it fails,
+   * the snapshot is restored so a half-applied change can never be left behind.
+   */
+  mutateSchema(label: string, change: (db: Database.Database) => void): void {
+    const image = this.current.serialize()
+    try {
+      change(this.current)
+    } catch (e) {
+      this.current.close()
+      this.current = openImage(image)
+      throw e
+    }
+    this.history.record({ kind: 'snapshot', label, image })
+  }
+
   undo(): string | null {
     return this.history.undo((c, dir) => this.apply(c, dir))
   }
