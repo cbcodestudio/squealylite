@@ -2,7 +2,6 @@
   import { app, type Tab } from '../lib/state.svelte'
   import DataGrid from './DataGrid.svelte'
   import SchemaEditor from './SchemaEditor.svelte'
-  import SqlConsole from './SqlConsole.svelte'
 
   let { tab }: { tab: Tab } = $props()
 
@@ -15,11 +14,16 @@
   let chosen = $state<Pane>('data')
   let pane = $derived(panes.includes(chosen) ? chosen : panes[0])
   const labels: Record<Pane, string> = { data: 'Data', structure: 'Structure', sql: 'SQL' }
+
+  // The console pulls in CodeMirror; load it on first use to keep startup fast.
+  const loadConsole = () => import('./SqlConsole.svelte')
 </script>
 
 <main class="view">
   {#if tab.mode === 'console'}
-    {#key tab.tabId}<SqlConsole {tab} />{/key}
+    {#await loadConsole() then { default: SqlConsole }}
+      {#key tab.tabId}<SqlConsole {tab} />{/key}
+    {/await}
   {:else if tab.mode === 'create'}
     <header><h1>New table</h1></header>
     <SchemaEditor {tab} table={null} />

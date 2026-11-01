@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { launch } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
@@ -24,11 +25,7 @@ test('imports a CSV into a new table and exports it back out', async () => {
   const csv = join(dir, 'people list.csv')
   writeFileSync(csv, 'name;age;zip\nAda;36;02139\n"Lovelace; A.";;10001\n')
 
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await electron.launch({ args: ['out/main/index.js', dbPath], env })
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(dbPath)
 
   await stubDialogs(app, csv)
   await win.getByRole('button', { name: 'Import CSV…' }).click()

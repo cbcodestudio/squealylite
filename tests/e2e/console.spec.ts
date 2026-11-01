@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launch } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
@@ -16,11 +17,7 @@ test('runs queries and writes, and undoes a run as one step', async () => {
   db.exec(`create table items(id integer primary key, name text); insert into items(name) values ('a'), ('b')`)
   db.close()
 
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await electron.launch({ args: ['out/main/index.js', path], env })
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
 
   await win.getByRole('button', { name: 'SQL console' }).click()
   const editor = win.locator('.cm-content')

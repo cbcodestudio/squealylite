@@ -7,6 +7,12 @@
   import ImportWizard from './components/ImportWizard.svelte'
 
   let dragging = $state(false)
+  let recent = $state<{ name: string; folder: string }[]>([])
+
+  // Refresh the recent list whenever the start screen shows.
+  $effect(() => {
+    if (!app.active) void window.api.recent().then((r) => (recent = r))
+  })
 
   onMount(() =>
     window.api.onMenu((cmd) => {
@@ -71,6 +77,18 @@
       <p>Open a SQLite database to get started.</p>
       <button onclick={app.open}>Open database…</button>
       <p class="hint">or drop a file here</p>
+      {#if recent.length > 0}
+        <h2>Recent</h2>
+        <ul class="recent">
+          {#each recent as r, i (i)}
+            <li>
+              <button onclick={() => app.openRecent(i)}>
+                {r.name} <span class="hint">{r.folder}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   {/if}
 </div>
@@ -101,6 +119,32 @@
   }
   .hint {
     font-size: 12px;
+  }
+  .empty h2 {
+    margin: 20px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .recent {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    min-width: 280px;
+  }
+  .recent button {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    border: none;
+    background: none;
+    color: var(--fg);
+    text-align: left;
+  }
+  .recent button:hover {
+    background: var(--bg-hover);
   }
   .notice {
     padding: 6px 12px;

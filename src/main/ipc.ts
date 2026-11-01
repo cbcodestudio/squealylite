@@ -12,6 +12,7 @@ import {
   type RendererMethod,
   type SessionInfo
 } from '../shared/api'
+import { addRecent, recentEntries, recentPaths } from './recent'
 import * as sessions from './sessions'
 
 const LARGE_FILE_BYTES = 1024 ** 3
@@ -56,13 +57,16 @@ export async function openPath(win: BrowserWindow, path: string): Promise<Sessio
   const existing = sessions.findByPath(path)
   if (existing) return sessions.info(existing)
   if (!(await confirmLargeFile(win, path))) return null
-  return sessions.info(await sessions.open(path))
+  const s = await sessions.open(path)
+  addRecent(path)
+  return sessions.info(s)
 }
 
 async function saveAs(win: BrowserWindow, s: sessions.Session): Promise<boolean> {
   const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: s.path, filters: DB_FILTERS })
   if (canceled || !filePath) return false
   await sessions.save(s, filePath)
+  addRecent(filePath)
   return true
 }
 
@@ -111,6 +115,13 @@ export function registerIpc(): void {
 
   ipcMain.handle('app:openPath', (e, path: unknown) => {
     if (typeof path !== 'string' || path === '') throw new Error('Invalid path')
+    return openPath(winOf(e), path)
+  })
+
+  ipcMain.handle('app:recent', () => recentEntries())
+  ipcMain.handle('app:openRecent', (e, index: number) => {
+    const path = recentPaths()[index]
+    if (!path) throw new Error('That file is no longer available')
     return openPath(winOf(e), path)
   })
 

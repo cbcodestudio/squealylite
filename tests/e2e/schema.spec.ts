@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { clickMenu, launch } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
@@ -19,11 +20,7 @@ test('edit a table schema, undo it, and create a new table', async () => {
   `)
   db.close()
 
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await electron.launch({ args: ['out/main/index.js', path], env })
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
   const nav = win.getByRole('navigation', { name: 'Schema objects' })
   await nav.getByRole('button', { name: /users/ }).click()
   await win.getByRole('tab', { name: 'Structure' }).click()
@@ -72,10 +69,7 @@ test('edit a table schema, undo it, and create a new table', async () => {
   await win.getByRole('button', { name: 'Review changes…' }).click()
   await expect(win.getByRole('alert')).toContainText('Duplicate column name')
 
-  await app.evaluate(({ Menu }) => {
-    const file = Menu.getApplicationMenu()!.items.find((x) => x.label === 'File')!
-    file.submenu!.items.find((x) => x.label === 'Save')!.click()
-  })
+  await clickMenu(app, 'File', 'Save')
   await expect(win.getByRole('tab', { name: /app\.db/ })).not.toContainText('●')
   await app.close()
 

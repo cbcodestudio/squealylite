@@ -23,6 +23,7 @@ export default defineConfig({
     }
   },
   renderer: {
-    plugins: [svelte()]
+    plugins: [svelte()],
+    build: { minify: true }
   }
 })

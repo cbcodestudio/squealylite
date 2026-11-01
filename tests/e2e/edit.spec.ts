@@ -2,24 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { clickMenu, launch } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sqlite-editor-edit-'))
 })
 test.afterEach(() => rmSync(dir, { recursive: true, force: true }))
-
-/** Click a menu item through the real application menu. */
-function clickMenu(app: ElectronApplication, menu: string, item: string) {
-  return app.evaluate(
-    ({ Menu }, [m, i]) => {
-      const top = Menu.getApplicationMenu()!.items.find((x) => x.label === m)!
-      top.submenu!.items.find((x) => x.label === i)!.click()
-    },
-    [menu, item]
-  )
-}
 
 test('edit, undo, insert, delete and save', async () => {
   const path = join(dir, 'people.db')
@@ -30,11 +20,7 @@ test('edit, undo, insert, delete and save', async () => {
   `)
   db.close()
 
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await electron.launch({ args: ['out/main/index.js', path], env })
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
   await win.getByRole('navigation', { name: 'Schema objects' }).getByRole('button', { name: /people/ }).click()
 
   const tab = win.getByRole('tab', { name: /people\.db/ })

@@ -1,0 +1,44 @@
+appId: dev.sqlite-editor.app
+productName: SQLite Editor
+artifactName: ${name}-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - out/**
+  - package.json
+  # better-sqlite3 ships SQLite's source and every platform's binary; keep only what runs.
+  - '!node_modules/better-sqlite3/{deps,src,binding.gyp}/**'
+  - '!node_modules/better-sqlite3/{deps,src,binding.gyp}'
+asarUnpack:
+  - '**/*.node'
+
+fileAssociations:
+  - ext: [db, sqlite, sqlite3, db3]
+    name: SQLite Database
+    role: Editor
+    mimeType: application/vnd.sqlite3
+
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  files:
+    - '!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*'
+
+linux:
+  target: [AppImage, deb]
+  category: Development
+  syncDesktopName: true
+  maintainer: Chris <cxb450@gmail.com>
+  files:
+    - '!node_modules/better-sqlite3/prebuilds/{darwin,win32}-*'
+
+win:
+  target: nsis
+  files:
+    - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

@@ -14,6 +14,8 @@ import type {
 
 const api = {
   openDialog: (): Promise<SessionInfo | null> => ipcRenderer.invoke('app:openDialog'),
+  recent: (): Promise<{ name: string; folder: string }[]> => ipcRenderer.invoke('app:recent'),
+  openRecent: (index: number): Promise<SessionInfo | null> => ipcRenderer.invoke('app:openRecent', index),
   openFile: (file: File): Promise<SessionInfo | null> =>
     ipcRenderer.invoke('app:openPath', webUtils.getPathForFile(file)),
   save: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:save', tabId),

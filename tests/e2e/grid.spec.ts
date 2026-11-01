@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { launch } from './helpers'
 
 let dir: string
 let path: string
@@ -21,11 +22,7 @@ test.beforeAll(() => {
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 async function openItems(): Promise<{ win: Page; close: () => Promise<void> }> {
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await electron.launch({ args: ['out/main/index.js', path], env })
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
   await win.getByRole('navigation', { name: 'Schema objects' }).getByRole('button', { name: /items/ }).click()
   return { win, close: () => app.close() }
 }

@@ -83,6 +83,8 @@ class AppState {
 
   open = () => this.run(async () => this.adopt(await window.api.openDialog()), true)
 
+  openRecent = (index: number) => this.run(async () => this.adopt(await window.api.openRecent(index)), true)
+
   openFile = (file: File) => this.run(async () => this.adopt(await window.api.openFile(file)), true)
 
   save = () => this.activeId && this.run(() => window.api.save(this.activeId!), true)

@@ -2,13 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { _electron as electron, expect, test } from '@playwright/test'
-
-function launch(dbPath: string) {
-  const env = { ...process.env } as Record<string, string>
-  delete env.ELECTRON_RUN_AS_NODE
-  return electron.launch({ args: ['out/main/index.js', dbPath], env })
-}
+import { expect, test } from '@playwright/test'
+import { launch, launchSecondInstance } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
@@ -28,9 +23,7 @@ test('opens a database from the command line and lists its objects', async () =>
   `)
   db.close()
 
-  const app = await launch(path)
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
 
   await expect(win.getByRole('tab', { name: /shop\.db/ })).toBeVisible()
   const nav = win.getByRole('navigation', { name: 'Schema objects' })
@@ -51,9 +44,24 @@ test('opens a database from the command line and lists its objects', async () =>
 test('shows an error for a file that is not a database', async () => {
   const path = join(dir, 'junk.db')
   writeFileSync(path, 'nope'.repeat(500))
-  const app = await launch(path)
-  const win = await app.firstWindow()
-  win.setDefaultTimeout(5_000)
+  const { app, win } = await launch(path)
   await expect(win.getByRole('alert')).toContainText('file is not a database')
+  await app.close()
+})
+
+test('a second launch hands its file to the running window, and files show as recent', async () => {
+  const a = join(dir, 'first.db')
+  const b = join(dir, 'second.db')
+  for (const p of [a, b]) new Database(p).exec('create table t(x)').close()
+
+  const { app, win, userData } = await launch(a)
+  await expect(win.getByRole('tab', { name: /first\.db/ })).toBeVisible()
+  expect(await launchSecondInstance(userData, b)).toBe(0)
+  await expect(win.getByRole('tab', { name: /second\.db/ })).toBeVisible()
+
+  for (const name of ['first.db', 'second.db']) await win.getByRole('button', { name: `Close ${name}` }).click()
+  await expect(win.getByRole('button', { name: /second\.db/ })).toBeVisible()
+  await win.getByRole('button', { name: /first\.db/ }).click()
+  await expect(win.getByRole('tab', { name: /first\.db/ })).toBeVisible()
   await app.close()
 })
