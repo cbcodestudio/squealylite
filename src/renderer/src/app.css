@@ -1,0 +1,60 @@
+:root {
+  --bg: #ffffff;
+  --bg-alt: #f4f5f7;
+  --bg-hover: #e8eaee;
+  --bg-active: #dbe4f5;
+  --fg: #1d2026;
+  --fg-muted: #6b7280;
+  --border: #d9dce1;
+  --accent: #2f6fdb;
+  --danger: #c2372f;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d22;
+    --bg-alt: #23262c;
+    --bg-hover: #2d3138;
+    --bg-active: #2b3a55;
+    --fg: #e4e6ea;
+    --fg-muted: #949aa5;
+    --border: #363a42;
+    --accent: #6a9cf0;
+    --danger: #f07167;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--bg-hover);
+}
