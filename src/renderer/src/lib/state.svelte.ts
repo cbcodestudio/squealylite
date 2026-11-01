@@ -28,7 +28,7 @@ class AppState {
     window.api.onError((msg) => (this.error = msg))
   }
 
-  private async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+  async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     try {
       this.error = null
       return await fn()

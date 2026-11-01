@@ -38,7 +38,9 @@ test('opens a database from the command line and lists its objects', async () =>
   await expect(nav.getByRole('button', { name: /big_orders/ })).toBeVisible()
 
   await nav.getByRole('button', { name: /customers/ }).click()
-  await expect(win.getByText('3 rows')).toBeVisible()
+  await expect(win.locator('footer.status')).toContainText('3 rows')
+  await expect(win.getByRole('gridcell', { name: 'Grace' })).toBeVisible()
+  await win.getByRole('tab', { name: 'SQL' }).click()
   await expect(win.locator('pre')).toContainText('CREATE TABLE customers')
 
   await win.screenshot({ path: process.env.SCREENSHOT ?? join(dir, 'shot.png') })

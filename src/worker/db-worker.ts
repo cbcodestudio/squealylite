@@ -2,6 +2,7 @@ import { parentPort } from 'node:worker_threads'
 import type Database from 'better-sqlite3'
 import type { SchemaObject, WorkerArgs, WorkerMethod, WorkerRequest, WorkerResponse, WorkerResult } from '../shared/api'
 import { quoteIdent } from '../shared/sql'
+import { countRows, queryRows, tableInfo } from './data'
 import { loadIntoMemory, saveToFile } from './session'
 
 let db: Database.Database | null = null
@@ -40,6 +41,18 @@ const handlers: Handlers = {
   rowCount({ table }) {
     const row = requireDb().prepare(`select count(*) as n from ${quoteIdent(table)}`).get() as { n: number }
     return row.n
+  },
+
+  tableInfo({ table }) {
+    return tableInfo(requireDb(), table)
+  },
+
+  countRows(q) {
+    return countRows(requireDb(), q)
+  },
+
+  queryRows(q) {
+    return { rows: queryRows(requireDb(), q) }
   }
 }
 
