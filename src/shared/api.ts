@@ -9,12 +9,22 @@ export interface SchemaObject {
   sql: string | null
 }
 
+/** Per-database edit state, reported by the worker after every call. */
+export interface SessionState {
+  dirty: boolean
+  canUndo: boolean
+  canRedo: boolean
+  undoLabel: string | null
+  redoLabel: string | null
+  /** Older history was dropped to stay within the undo memory budget. */
+  historyTruncated: boolean
+}
+
 /** What the renderer knows about an open database. File paths stay in main. */
-export interface SessionInfo {
+export interface SessionInfo extends SessionState {
   tabId: string
   name: string
   sizeBytes: number
-  dirty: boolean
 }
 
 export interface ColumnInfo {
@@ -47,6 +57,12 @@ export type CellValue =
   | string
   | { $t: 'int'; v: string }
   | { $t: 'blob'; size: number; hex: string }
+
+/** A value sent from the renderer to be written. BLOBs cannot be written from the grid. */
+export type EditValue = null | number | string | { $t: 'int'; v: string }
+
+/** Identifies one row: by rowid, or by primary key values in PK order. */
+export type RowKey = { rowid: EditValue } | { pk: EditValue[] }
 
 export type FilterOp = '=' | '!=' | '<' | '<=' | '>' | '>=' | 'like' | 'not like' | 'is null' | 'is not null' | 'in'
 
@@ -82,6 +98,11 @@ export interface WorkerMethods {
   tableInfo: [{ table: string }, TableInfo]
   countRows: [RowQuery, number]
   queryRows: [RowQuery & { offset: number; limit: number }, RowPage]
+  updateCell: [{ table: string; key: RowKey; column: string; value: EditValue }, void]
+  insertRow: [{ table: string }, void]
+  deleteRows: [{ table: string; keys: RowKey[] }, void]
+  undo: [void, string | null]
+  redo: [void, string | null]
 }
 
 export type WorkerMethod = keyof WorkerMethods
@@ -89,7 +110,18 @@ export type WorkerArgs<M extends WorkerMethod> = WorkerMethods[M][0]
 export type WorkerResult<M extends WorkerMethod> = WorkerMethods[M][1]
 
 /** Worker methods the renderer may call directly. Anything touching file paths is excluded. */
-export const RENDERER_METHODS = ['listObjects', 'rowCount', 'tableInfo', 'countRows', 'queryRows'] as const satisfies readonly WorkerMethod[]
+export const RENDERER_METHODS = [
+  'listObjects',
+  'rowCount',
+  'tableInfo',
+  'countRows',
+  'queryRows',
+  'updateCell',
+  'insertRow',
+  'deleteRows',
+  'undo',
+  'redo'
+] as const satisfies readonly WorkerMethod[]
 export type RendererMethod = (typeof RENDERER_METHODS)[number]
 
 export interface WorkerRequest {
@@ -99,7 +131,7 @@ export interface WorkerRequest {
 }
 
 export type WorkerResponse =
-  | { id: number; ok: true; result: unknown; dirty: boolean }
-  | { id: number; ok: false; error: { message: string; code?: string }; dirty: boolean }
+  | { id: number; ok: true; result: unknown; state: SessionState }
+  | { id: number; ok: false; error: { message: string; code?: string }; state: SessionState }
 
-export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab'
+export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab' | 'undo' | 'redo'

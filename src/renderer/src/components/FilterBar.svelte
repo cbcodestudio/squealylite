@@ -1,11 +1,13 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { ColumnInfo, Filter, FilterOp } from '../../../shared/api'
 
   let {
     columns,
     filters = $bindable(),
-    search = $bindable()
-  }: { columns: ColumnInfo[]; filters: Filter[]; search: string } = $props()
+    search = $bindable(),
+    actions
+  }: { columns: ColumnInfo[]; filters: Filter[]; search: string; actions?: Snippet } = $props()
 
   const ops: FilterOp[] = ['=', '!=', '<', '<=', '>', '>=', 'like', 'not like', 'in', 'is null', 'is not null']
   const needsValue = (op: FilterOp) => op !== 'is null' && op !== 'is not null'
@@ -36,6 +38,7 @@
     </div>
   {/each}
   <button onclick={add} disabled={columns.length === 0}>+ Filter</button>
+  {#if actions}<div class="actions">{@render actions()}</div>{/if}
 </div>
 
 <style>
@@ -70,6 +73,11 @@
   }
   .chip input {
     width: 120px;
+  }
+  .actions {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
   }
   .remove {
     border: none;

@@ -100,7 +100,7 @@ export function registerIpc(): void {
 
   ipcMain.handle('app:close', async (e, tabId: string) => {
     const s = sessions.get(tabId)
-    if (!(await confirmDiscard(winOf(e), s.dirty ? [s] : []))) return false
+    if (!(await confirmDiscard(winOf(e), s.state.dirty ? [s] : []))) return false
     await sessions.close(s)
     return true
   })

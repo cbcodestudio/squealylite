@@ -4,6 +4,12 @@ export interface Tab extends SessionInfo {
   objects: SchemaObject[]
   selected: string | null
   counts: Record<string, number>
+  /** Bumped after every change to the data so views reload. */
+  version: number
+}
+
+function isTextField(el: Element | null): boolean {
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement)?.isContentEditable
 }
 
 /** Strip Electron's "Error invoking remote method 'x': Error: " prefix. */
@@ -28,9 +34,10 @@ class AppState {
     window.api.onError((msg) => (this.error = msg))
   }
 
-  async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+  /** Run an async call, reporting any failure. Pass `clearError` for user-initiated actions. */
+  async run<T>(fn: () => Promise<T>, clearError = false): Promise<T | undefined> {
     try {
-      this.error = null
+      if (clearError) this.error = null
       return await fn()
     } catch (e) {
       this.error = message(e)
@@ -41,19 +48,19 @@ class AppState {
   private async adopt(info: SessionInfo | null | undefined): Promise<void> {
     if (!info) return
     if (!this.tabs.some((t) => t.tabId === info.tabId)) {
-      this.tabs.push({ ...info, objects: [], selected: null, counts: {} })
+      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0 })
       await this.refresh(info.tabId)
     }
     this.activeId = info.tabId
   }
 
-  open = () => this.run(async () => this.adopt(await window.api.openDialog()))
+  open = () => this.run(async () => this.adopt(await window.api.openDialog()), true)
 
-  openFile = (file: File) => this.run(async () => this.adopt(await window.api.openFile(file)))
+  openFile = (file: File) => this.run(async () => this.adopt(await window.api.openFile(file)), true)
 
-  save = () => this.activeId && this.run(() => window.api.save(this.activeId!))
+  save = () => this.activeId && this.run(() => window.api.save(this.activeId!), true)
 
-  saveAs = () => this.activeId && this.run(() => window.api.saveAs(this.activeId!))
+  saveAs = () => this.activeId && this.run(() => window.api.saveAs(this.activeId!), true)
 
   close = (tabId = this.activeId) =>
     tabId &&
@@ -71,10 +78,40 @@ class AppState {
       if (tab) tab.objects = objects
     })
 
+  /** Run a change against the active database, then refresh everything that shows data. */
+  mutate = async (fn: (tabId: string) => Promise<unknown>): Promise<boolean> => {
+    const tab = this.active
+    if (!tab) return false
+    const ok = await this.run(async () => {
+      await fn(tab.tabId)
+      return true
+    }, true)
+    // Refresh even on failure: a failed call may still have changed history state.
+    tab.version++
+    tab.counts = {}
+    await this.refresh(tab.tabId)
+    if (tab.selected) this.loadCount(tab, tab.selected)
+    return ok === true
+  }
+
+  undo = () => {
+    if (isTextField(document.activeElement)) document.execCommand('undo')
+    else if (this.active?.canUndo) void this.mutate((id) => window.api.db(id, 'undo', undefined))
+  }
+
+  redo = () => {
+    if (isTextField(document.activeElement)) document.execCommand('redo')
+    else if (this.active?.canRedo) void this.mutate((id) => window.api.db(id, 'redo', undefined))
+  }
+
   select = (name: string) => {
     const tab = this.active
     if (!tab) return
     tab.selected = name
+    this.loadCount(tab, name)
+  }
+
+  private loadCount(tab: Tab, name: string) {
     const obj = tab.objects.find((o) => o.name === name)
     if (obj && (obj.type === 'table' || obj.type === 'view') && tab.counts[name] === undefined) {
       void this.run(async () => {

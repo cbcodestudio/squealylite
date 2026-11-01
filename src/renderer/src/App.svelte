@@ -13,8 +13,18 @@
       else if (cmd === 'save') app.save()
       else if (cmd === 'saveAs') app.saveAs()
       else if (cmd === 'closeTab') app.close()
+      else if (cmd === 'undo') app.undo()
+      else if (cmd === 'redo') app.redo()
     })
   )
+
+  function onKeydown(e: KeyboardEvent) {
+    // Ctrl+Shift+Z as an alternative to Ctrl+Y on Windows/Linux (macOS uses the menu accelerator).
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z' && !navigator.platform.startsWith('Mac')) {
+      e.preventDefault()
+      app.redo()
+    }
+  }
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
@@ -22,6 +32,8 @@
     for (const file of e.dataTransfer?.files ?? []) app.openFile(file)
   }
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div
   class="shell"

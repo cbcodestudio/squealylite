@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { SvelteMap } from 'svelte/reactivity'
-  import type { CellValue, Filter, Sort, TableInfo } from '../../../shared/api'
-  import { displayValue } from '../../../shared/sql'
+  import { tick, untrack } from 'svelte'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+  import type { CellValue, Filter, RowKey, Sort, TableInfo } from '../../../shared/api'
+  import { displayValue, editText, parseInput } from '../../../shared/sql'
+  import { isEditable, rowKey } from '../../../shared/rows'
   import { app } from '../lib/state.svelte'
   import FilterBar from './FilterBar.svelte'
 
-  let { tabId, table }: { tabId: string; table: string } = $props()
+  let { tabId, table, version }: { tabId: string; table: string; version: number } = $props()
 
   const ROW_H = 26
   const HEADER_H = 28
@@ -15,6 +17,7 @@
   // Browsers cap element heights (~33M px in Chromium); beyond this the scrollbar is scaled.
   const MAX_SCROLL_PX = 8_000_000
   const ROWNUM_W = 64
+  const MAX_ROW_SELECTION = 100_000
 
   let info = $state<TableInfo | null>(null)
   let total = $state(0)
@@ -23,13 +26,23 @@
   let search = $state('')
   let widths = $state<number[]>([])
   let elapsedMs = $state<number | null>(null)
+
+  /** The focused cell. */
   let selected = $state<{ row: number; col: number } | null>(null)
+  /** Whole rows selected via the row-number gutter. */
+  const selectedRows = new SvelteSet<number>()
+  let anchorRow = 0
+  let editing = $state<{ row: number; col: number; text: string; original: CellValue } | null>(null)
+  let scrollToEndAfterReload = false
 
   const pages = new SvelteMap<number, CellValue[][]>()
+  /** Pages from before the last data reload, shown until fresh ones arrive to avoid flicker. */
+  let stalePages = new Map<number, CellValue[][]>()
   const inflight = new Set<string>()
   let generation = $state(0)
 
   let scroller = $state<HTMLDivElement>()
+  let editor = $state<HTMLTextAreaElement>()
   let scrollTop = $state(0)
   let viewH = $state(0)
 
@@ -40,8 +53,14 @@
   let first = $derived(Math.max(0, Math.floor((scrollTop * scale) / ROW_H) - OVERSCAN))
   let last = $derived(Math.min(total, Math.ceil((scrollTop * scale + bodyH) / ROW_H) + OVERSCAN))
   let visible = $derived(Array.from({ length: Math.max(0, last - first) }, (_, k) => first + k))
+  /** Left edge of each column, for positioning the editor. */
+  let lefts = $derived.by(() => {
+    let x = ROWNUM_W
+    return widths.map((w) => (x += w) - w)
+  })
   let totalW = $derived(ROWNUM_W + widths.reduce((a, b) => a + b, 0))
   let offset = $derived(info?.rowidAlias ? 1 : 0)
+  let editable = $derived(info !== null && isEditable(info))
 
   /** Only filters that are complete enough to run. */
   let activeFilters = $derived(
@@ -53,51 +72,85 @@
     return { table, filters: $state.snapshot(activeFilters), sort: $state.snapshot(sort), search: search.trim() }
   }
 
+  async function loadInfo() {
+    const t = await window.api.db(tabId, 'tableInfo', { table })
+    const shape = (x: TableInfo | null) => JSON.stringify(x?.columns.map((c) => c.name))
+    if (shape(t) !== shape(info)) widths = t.columns.map((c) => Math.min(260, Math.max(90, c.name.length * 8 + 40)))
+    info = t
+  }
+
   $effect(() => {
-    void app.run(async () => {
-      const t = await window.api.db(tabId, 'tableInfo', { table })
-      widths = t.columns.map((c) => Math.min(260, Math.max(90, c.name.length * 8 + 40)))
-      info = t
-    })
+    untrack(() => void app.run(loadInfo))
   })
 
-  // Re-count and drop cached pages whenever the query changes (debounced for typing).
+  /** Drop cached pages and re-count. `keepView` keeps the scroll position and selection (after an edit). */
+  async function reload(keepView: boolean) {
+    const gen = ++generation
+    stalePages = keepView ? new Map(pages) : new Map()
+    pages.clear()
+    inflight.clear()
+    if (!keepView) {
+      selected = null
+      selectedRows.clear()
+      if (scroller) scroller.scrollTop = 0
+    }
+    const n = await window.api.db(tabId, 'countRows', query())
+    if (gen !== generation) return
+    total = n
+    if (selected && selected.row >= n) selected = n > 0 ? { ...selected, row: n - 1 } : null
+    for (const r of selectedRows) if (r >= n) selectedRows.delete(r)
+    if (scrollToEndAfterReload) {
+      scrollToEndAfterReload = false
+      if (n > 0) {
+        selected = { row: n - 1, col: 0 }
+        await tick()
+        ensureVisible(n - 1)
+      }
+    }
+  }
+
+  // Query changed: start over from the top (debounced for typing).
   $effect(() => {
     if (!info) return
     void queryKey
-    const timer = setTimeout(() => {
-      const gen = ++generation
-      pages.clear()
-      inflight.clear()
-      selected = null
-      if (scroller) scroller.scrollTop = 0
-      void app.run(async () => {
-        const n = await window.api.db(tabId, 'countRows', query())
-        if (gen === generation) total = n
-      })
-    }, 150)
+    const timer = setTimeout(() => void app.run(() => reload(false)), 150)
     return () => clearTimeout(timer)
+  })
+
+  // Data changed (edit, undo, redo): reload in place.
+  let seenVersion = untrack(() => version)
+  $effect(() => {
+    if (version === seenVersion) return
+    seenVersion = version
+    untrack(() =>
+      void app.run(async () => {
+        await loadInfo()
+        await reload(true)
+      })
+    )
   })
 
   // Fetch any pages covering the visible window.
   $effect(() => {
     if (!info || last <= first) return
     const gen = generation
-    for (let p = Math.floor(first / PAGE); p <= Math.floor((last - 1) / PAGE); p++) {
-      const key = `${gen}:${p}`
-      if (pages.has(p) || inflight.has(key)) continue
-      inflight.add(key)
-      const started = performance.now()
-      void app.run(async () => {
-        const { rows } = await window.api.db(tabId, 'queryRows', { ...query(), offset: p * PAGE, limit: PAGE })
-        inflight.delete(key)
-        if (gen !== generation) return
-        elapsedMs = Math.round(performance.now() - started)
-        pages.set(p, rows)
-        evictFarPages(p)
-      })
-    }
+    for (let p = Math.floor(first / PAGE); p <= Math.floor((last - 1) / PAGE); p++) void fetchPage(p, gen)
   })
+
+  async function fetchPage(p: number, gen: number): Promise<void> {
+    const key = `${gen}:${p}`
+    if (pages.has(p) || inflight.has(key)) return
+    inflight.add(key)
+    const started = performance.now()
+    await app.run(async () => {
+      const { rows } = await window.api.db(tabId, 'queryRows', { ...query(), offset: p * PAGE, limit: PAGE })
+      inflight.delete(key)
+      if (gen !== generation) return
+      elapsedMs = Math.round(performance.now() - started)
+      pages.set(p, rows)
+      evictFarPages(p)
+    })
+  }
 
   function evictFarPages(current: number) {
     if (pages.size <= MAX_CACHED_PAGES) return
@@ -106,11 +159,28 @@
   }
 
   function rowAt(i: number): CellValue[] | undefined {
-    return pages.get(Math.floor(i / PAGE))?.[i % PAGE]
+    const p = Math.floor(i / PAGE)
+    return (pages.get(p) ?? stalePages.get(p))?.[i % PAGE]
+  }
+
+  /** Row data for rows that may not be loaded yet (e.g. a large selection). */
+  async function rowsFor(indices: number[]): Promise<CellValue[][]> {
+    const gen = generation
+    const needed = [...new Set(indices.map((i) => Math.floor(i / PAGE)))].filter((p) => !pages.has(p))
+    for (const p of needed) await fetchPage(p, gen)
+    return indices.map((i) => pages.get(Math.floor(i / PAGE))?.[i % PAGE]).filter((r) => r !== undefined)
   }
 
   function rowTop(i: number): number {
     return scrollTop + i * ROW_H - scrollTop * scale
+  }
+
+  function ensureVisible(row: number) {
+    if (!scroller) return
+    const y = row * ROW_H
+    const top = scrollTop * scale
+    if (y < top) scroller.scrollTop = y / scale
+    else if (y + ROW_H > top + bodyH) scroller.scrollTop = (y + ROW_H - bodyH) / scale
   }
 
   function toggleSort(column: string, multi: boolean) {
@@ -142,12 +212,172 @@
     handle.addEventListener('pointerup', up)
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    if (!selected) return
-    if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-      const v = rowAt(selected.row)?.[selected.col + offset]
-      if (v !== undefined) void navigator.clipboard.writeText(v === null ? '' : displayValue(v))
+  // --- Selection -------------------------------------------------------------
+
+  function selectCell(row: number, col: number) {
+    selected = { row, col }
+    selectedRows.clear()
+    ensureVisible(row)
+  }
+
+  function clickRowNumber(e: MouseEvent, row: number) {
+    if (e.shiftKey) {
+      const [a, b] = [Math.min(anchorRow, row), Math.max(anchorRow, row)]
+      if (b - a >= MAX_ROW_SELECTION) {
+        app.error = `Select at most ${MAX_ROW_SELECTION.toLocaleString()} rows at once`
+        return
+      }
+      selectedRows.clear()
+      for (let r = a; r <= b; r++) selectedRows.add(r)
+    } else if (e.ctrlKey || e.metaKey) {
+      if (selectedRows.has(row)) selectedRows.delete(row)
+      else selectedRows.add(row)
+      anchorRow = row
+    } else {
+      selectedRows.clear()
+      selectedRows.add(row)
+      anchorRow = row
+    }
+    selected = { row, col: selected?.col ?? 0 }
+  }
+
+  /** Rows an action applies to: the gutter selection, or the focused cell's row. */
+  function targetRows(): number[] {
+    if (selectedRows.size > 0) return [...selectedRows].sort((a, b) => a - b)
+    return selected ? [selected.row] : []
+  }
+
+  // --- Editing -----------------------------------------------------------------
+
+  async function startEdit(initial?: string) {
+    if (!selected || !info || !editable) return
+    const col = info.columns[selected.col]
+    const v = rowAt(selected.row)?.[selected.col + offset]
+    if (v === undefined || col.generated) return
+    if (typeof v === 'object' && v?.$t === 'blob') {
+      app.error = 'BLOB values cannot be edited in the grid yet'
+      return
+    }
+    editing = { ...selected, text: initial ?? editText(v), original: v }
+    await tick()
+    editor?.focus()
+    if (initial === undefined) editor?.select()
+  }
+
+  async function commitEdit(move?: 'down' | 'right' | 'left') {
+    if (!editing || !info) return
+    const { row, col, text, original } = editing
+    editing = null
+    const unchanged = text === editText(original) && !(original === null && text !== '')
+    if (!unchanged) {
+      const r = rowAt(row)
+      const key = r && rowKey(info, r)
+      if (key) {
+        const value = parseInput(text, info.columns[col].type)
+        await app.mutate((id) => window.api.db(id, 'updateCell', { table, key, column: info!.columns[col].name, value }))
+      }
+    }
+    if (move === 'down') selectCell(Math.min(total - 1, row + 1), col)
+    else if (move === 'right') selectCell(row, Math.min(info.columns.length - 1, col + 1))
+    else if (move === 'left') selectCell(row, Math.max(0, col - 1))
+    scroller?.focus()
+  }
+
+  function cancelEdit() {
+    editing = null
+    scroller?.focus()
+  }
+
+  function onEditorKeydown(e: KeyboardEvent) {
+    e.stopPropagation()
+    if (e.key === 'Escape') cancelEdit()
+    else if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
       e.preventDefault()
+      void commitEdit('down')
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      void commitEdit(e.shiftKey ? 'left' : 'right')
+    }
+  }
+
+  async function setNull() {
+    if (!selected || !info) return
+    const r = rowAt(selected.row)
+    const key = r && rowKey(info, r)
+    const col = info.columns[selected.col]
+    if (!key || col.generated) return
+    await app.mutate((id) => window.api.db(id, 'updateCell', { table, key, column: col.name, value: null }))
+  }
+
+  async function insertRow() {
+    // New rows land at the end in rowid order; jump there once the reload finishes.
+    scrollToEndAfterReload = sort.length === 0
+    await app.mutate((id) => window.api.db(id, 'insertRow', { table }))
+  }
+
+  async function deleteSelectedRows() {
+    if (!info) return
+    const rows = await rowsFor(targetRows())
+    const keys = rows.map((r) => rowKey(info!, r)).filter((k): k is RowKey => k !== null)
+    if (keys.length === 0) return
+    if (await app.mutate((id) => window.api.db(id, 'deleteRows', { table, keys }))) selectedRows.clear()
+  }
+
+  async function copySelection() {
+    if (!info || !selected) return
+    let text: string
+    if (selectedRows.size > 0) {
+      const rows = await rowsFor(targetRows())
+      text = rows.map((r) => r.slice(offset).map((v) => (v === null ? '' : displayValue(v))).join('\t')).join('\n')
+    } else {
+      const v = rowAt(selected.row)?.[selected.col + offset]
+      if (v === undefined) return
+      text = v === null ? '' : displayValue(v)
+    }
+    await navigator.clipboard.writeText(text)
+  }
+
+  function onKeydown(e: KeyboardEvent) {
+    if (!info || editing) return
+    const mod = e.ctrlKey || e.metaKey
+    if (mod && e.key === 'c') {
+      e.preventDefault()
+      void copySelection()
+      return
+    }
+    if (!selected) {
+      if (e.key.startsWith('Arrow') && total > 0) selectCell(0, 0)
+      return
+    }
+    const { row, col } = selected
+    const lastCol = info.columns.length - 1
+    const pageRows = Math.max(1, Math.floor(bodyH / ROW_H) - 1)
+    const moves: Record<string, () => void> = {
+      ArrowDown: () => selectCell(Math.min(total - 1, row + 1), col),
+      ArrowUp: () => selectCell(Math.max(0, row - 1), col),
+      ArrowRight: () => selectCell(row, Math.min(lastCol, col + 1)),
+      ArrowLeft: () => selectCell(row, Math.max(0, col - 1)),
+      PageDown: () => selectCell(Math.min(total - 1, row + pageRows), col),
+      PageUp: () => selectCell(Math.max(0, row - pageRows), col),
+      Home: () => (mod ? selectCell(0, col) : selectCell(row, 0)),
+      End: () => (mod ? selectCell(total - 1, col) : selectCell(row, lastCol)),
+      Tab: () => selectCell(row, e.shiftKey ? Math.max(0, col - 1) : Math.min(lastCol, col + 1))
+    }
+    if (moves[e.key]) {
+      e.preventDefault()
+      moves[e.key]()
+    } else if (e.key === 'Enter' || e.key === 'F2') {
+      e.preventDefault()
+      void startEdit()
+    } else if (e.key === 'Escape') {
+      selectedRows.clear()
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRows.size > 0 && editable) {
+      e.preventDefault()
+      void deleteSelectedRows()
+    } else if (e.key.length === 1 && !mod && !e.altKey && editable) {
+      // Typing starts editing with that character, like a spreadsheet.
+      e.preventDefault()
+      void startEdit(e.key)
     }
   }
 
@@ -165,8 +395,20 @@
   }
 </script>
 
+{#snippet actions()}
+  {#if editable}
+    <button onclick={insertRow} title="Insert a row of default values">+ Row</button>
+    <button onclick={deleteSelectedRows} disabled={!selected && selectedRows.size === 0} title="Delete selected rows (Delete)">
+      Delete {selectedRows.size > 1 ? `${selectedRows.size} rows` : 'row'}
+    </button>
+    <button onclick={setNull} disabled={!selected || selectedRows.size > 0} title="Set the selected cell to NULL">
+      Set NULL
+    </button>
+  {/if}
+{/snippet}
+
 {#if info}
-  <FilterBar columns={info.columns} bind:filters bind:search />
+  <FilterBar columns={info.columns} bind:filters bind:search {actions} />
   <div
     class="scroller"
     bind:this={scroller}
@@ -186,7 +428,7 @@
           <button
             class="sort"
             onclick={(e) => toggleSort(c.name, e.shiftKey)}
-            title="{c.type || 'no type'}{c.pk ? ' · primary key' : ''}{c.notNull ? ' · not null' : ''}"
+            title="{c.type || 'no type'}{c.pk ? ' · primary key' : ''}{c.notNull ? ' · not null' : ''}{c.generated ? ' · generated' : ''}"
           >
             {#if c.pk}<span class="pk" title="primary key">PK</span>{/if}
             <span class="name">{c.name}</span>
@@ -206,8 +448,18 @@
     <div class="body" style:height="{spacerH}px" style:width="{totalW}px">
       {#each visible as i (i)}
         {@const row = rowAt(i)}
-        <div class="row" class:odd={i % 2 === 1} style:top="{rowTop(i)}px" role="row">
-          <div class="cell rownum" style:width="{ROWNUM_W}px">{(i + 1).toLocaleString()}</div>
+        <div
+          class="row"
+          class:odd={i % 2 === 1}
+          class:picked={selectedRows.has(i)}
+          style:top="{rowTop(i)}px"
+          role="row"
+          aria-selected={selectedRows.has(i)}
+        >
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div class="cell rownum" style:width="{ROWNUM_W}px" role="rowheader" tabindex="-1" onclick={(e) => clickRowNumber(e, i)}>
+            {(i + 1).toLocaleString()}
+          </div>
           {#each info.columns as _c, ci (ci)}
             {@const v = row?.[ci + offset]}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -217,18 +469,35 @@
               style:width="{widths[ci]}px"
               role="gridcell"
               tabindex="-1"
-              onclick={() => (selected = { row: i, col: ci })}
+              onclick={() => selectCell(i, ci)}
+              ondblclick={() => startEdit()}
             >
               {cellText(v)}
             </div>
           {/each}
         </div>
       {/each}
+      {#if editing}
+        <textarea
+          class="editor"
+          class:multiline={editing.text.includes('\n')}
+          bind:this={editor}
+          bind:value={editing.text}
+          style:top="{rowTop(editing.row)}px"
+          style:left="{lefts[editing.col]}px"
+          style:width="{Math.max(widths[editing.col], 220)}px"
+          placeholder={editing.original === null ? 'NULL' : ''}
+          onkeydown={onEditorKeydown}
+          onblur={() => commitEdit()}
+          aria-label="Edit {info.columns[editing.col].name}"
+        ></textarea>
+      {/if}
     </div>
   </div>
   <footer class="status">
     {total.toLocaleString()} rows{activeFilters.length > 0 || search.trim() ? ' (filtered)' : ''}
-    {#if info.kind === 'view'}· read-only view{/if}
+    {#if selectedRows.size > 1}· {selectedRows.size.toLocaleString()} selected{/if}
+    {#if info.kind === 'view'}· read-only view{:else if !editable}· read-only (no rowid or primary key){/if}
     {#if elapsedMs !== null}<span class="time">{elapsedMs} ms</span>{/if}
   </footer>
 {/if}
@@ -274,11 +543,39 @@
     font-family: var(--mono);
     font-size: 12px;
   }
+  .row.picked {
+    background: var(--bg-active);
+  }
+  .editor {
+    position: absolute;
+    z-index: 3;
+    height: 26px;
+    margin: 0;
+    padding: 4px 7px;
+    resize: none;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--fg);
+    background: var(--bg);
+    border: 2px solid var(--accent);
+    border-radius: 0;
+    outline: none;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+  }
+  .editor.multiline {
+    overflow: auto;
+    height: 120px;
+    resize: vertical;
+  }
   .cell.selected {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
   .rownum {
+    cursor: default;
+    user-select: none;
     position: sticky;
     left: 0;
     z-index: 1;

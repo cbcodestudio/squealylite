@@ -26,7 +26,7 @@ function createWindow(): BrowserWindow {
   let closing = false
   win.on('close', async (e) => {
     if (closing) return
-    const dirty = sessions.all().filter((s) => s.dirty)
+    const dirty = sessions.all().filter((s) => s.state.dirty)
     if (dirty.length === 0) return
     e.preventDefault()
     if (await confirmDiscard(win, dirty)) {

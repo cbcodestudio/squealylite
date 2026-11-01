@@ -1,7 +1,7 @@
 import { basename, join } from 'node:path'
 import { statSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
-import type { SessionInfo, WorkerArgs, WorkerMethod, WorkerResponse, WorkerResult } from '../shared/api'
+import type { SessionInfo, SessionState, WorkerArgs, WorkerMethod, WorkerResponse, WorkerResult } from '../shared/api'
 
 interface Pending {
   resolve: (v: unknown) => void
@@ -13,7 +13,7 @@ export interface Session {
   path: string
   sizeBytes: number
   mtimeMs: number
-  dirty: boolean
+  state: SessionState
   worker: Worker
   pending: Map<number, Pending>
   nextId: number
@@ -29,7 +29,7 @@ export function setChangeListener(fn: typeof onChange): void {
 }
 
 export function info(s: Session): SessionInfo {
-  return { tabId: s.id, name: basename(s.path), sizeBytes: s.sizeBytes, dirty: s.dirty }
+  return { tabId: s.id, name: basename(s.path), sizeBytes: s.sizeBytes, ...s.state }
 }
 
 export function get(tabId: string): Session {
@@ -62,7 +62,7 @@ export async function open(path: string): Promise<Session> {
     path,
     sizeBytes: st.size,
     mtimeMs: st.mtimeMs,
-    dirty: false,
+    state: { dirty: false, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, historyTruncated: false },
     worker,
     pending: new Map(),
     nextId: 1
@@ -72,8 +72,8 @@ export async function open(path: string): Promise<Session> {
     const p = s.pending.get(res.id)
     if (!p) return
     s.pending.delete(res.id)
-    if (res.dirty !== s.dirty) {
-      s.dirty = res.dirty
+    if (JSON.stringify(res.state) !== JSON.stringify(s.state)) {
+      s.state = res.state
       onChange(info(s))
     }
     if (res.ok) p.resolve(res.result)

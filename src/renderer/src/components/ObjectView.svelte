@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tab } from '../lib/state.svelte'
+  import { app, type Tab } from '../lib/state.svelte'
   import DataGrid from './DataGrid.svelte'
 
   let { tab }: { tab: Tab } = $props()
@@ -16,6 +16,20 @@
       <span class="meta">
         {obj.type}{#if !hasData} on {obj.tableName}{/if}
       </span>
+      <div class="history">
+        <button
+          onclick={app.undo}
+          disabled={!tab.canUndo}
+          title={tab.undoLabel ? `Undo ${tab.undoLabel}` : 'Nothing to undo'}
+          aria-label="Undo"
+        >↶</button>
+        <button
+          onclick={app.redo}
+          disabled={!tab.canRedo}
+          title={tab.redoLabel ? `Redo ${tab.redoLabel}` : 'Nothing to redo'}
+          aria-label="Redo"
+        >↷</button>
+      </div>
       {#if hasData}
         <div class="panes" role="tablist">
           <button role="tab" aria-selected={pane === 'data'} class:on={pane === 'data'} onclick={() => (pane = 'data')}>
@@ -29,7 +43,7 @@
     </header>
     {#if hasData && pane === 'data'}
       {#key `${tab.tabId}/${obj.name}`}
-        <DataGrid tabId={tab.tabId} table={obj.name} />
+        <DataGrid tabId={tab.tabId} table={obj.name} version={tab.version} />
       {/key}
     {:else}
       <pre>{obj.sql ?? '-- (no SQL; internal object)'}</pre>
@@ -63,8 +77,19 @@
   .placeholder {
     padding: 16px 20px;
   }
-  .panes {
+  .history {
     margin-left: auto;
+    display: flex;
+    gap: 4px;
+  }
+  .history button {
+    padding: 2px 8px;
+  }
+  button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .panes {
     display: flex;
   }
   .panes button {

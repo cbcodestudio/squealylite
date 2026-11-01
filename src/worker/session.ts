@@ -17,7 +17,6 @@ export function loadIntoMemory(path: string): Database.Database {
   } finally {
     disk.close()
   }
-  if (buf.length === 0) return configure(new Database(':memory:'))
 
   // Header bytes 18/19 are the file format write/read versions; 2 means WAL,
   // which an in-memory database cannot use. 1 is the rollback journal format.
@@ -25,7 +24,13 @@ export function loadIntoMemory(path: string): Database.Database {
     buf[18] = 1
     buf[19] = 1
   }
-  return configure(new Database(buf))
+  return openImage(buf)
+}
+
+/** Open a serialized database image as an in-memory database. */
+export function openImage(buf: Buffer): Database.Database {
+  // An empty database serializes to zero bytes, which can't be deserialized.
+  return configure(new Database(buf.length === 0 ? ':memory:' : buf))
 }
 
 function configure(db: Database.Database): Database.Database {
