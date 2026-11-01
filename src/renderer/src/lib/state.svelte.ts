@@ -1,4 +1,4 @@
-import type { SchemaObject, SessionInfo, StatementResult } from '../../../shared/api'
+import type { ExportFormat, ExportSource, SchemaObject, SessionInfo, StatementResult } from '../../../shared/api'
 
 export interface Tab extends SessionInfo {
   objects: SchemaObject[]
@@ -26,6 +26,11 @@ class AppState {
   tabs = $state<Tab[]>([])
   activeId = $state<string | null>(null)
   error = $state<string | null>(null)
+  /** A short success message, cleared after a few seconds. */
+  notice = $state<string | null>(null)
+  /** The CSV import wizard is open. */
+  importing = $state(false)
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined
 
   active = $derived(this.tabs.find((t) => t.tabId === this.activeId) ?? null)
 
@@ -59,6 +64,21 @@ class AppState {
       await this.refresh(info.tabId)
     }
     this.activeId = info.tabId
+  }
+
+  notify(message: string) {
+    this.notice = message
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = setTimeout(() => (this.notice = null), 4000)
+  }
+
+  exportRows = (source: ExportSource, format: ExportFormat, name: string) => {
+    const tab = this.active
+    if (!tab) return
+    void this.run(async () => {
+      const r = await window.api.exportRows(tab.tabId, source, format, name)
+      if (r) this.notify(`Exported ${r.rows.toLocaleString()} row${r.rows === 1 ? '' : 's'} to ${r.file}`)
+    }, true)
   }
 
   open = () => this.run(async () => this.adopt(await window.api.openDialog()), true)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-  import type { CellValue, Filter, RowKey, Sort, TableInfo } from '../../../shared/api'
+  import type { CellValue, ExportFormat, Filter, RowKey, Sort, TableInfo } from '../../../shared/api'
   import { displayValue, editText, parseInput } from '../../../shared/sql'
   import { isEditable, rowKey } from '../../../shared/rows'
   import { app } from '../lib/state.svelte'
@@ -396,6 +396,21 @@
 </script>
 
 {#snippet actions()}
+  <select
+    class="export"
+    value=""
+    onchange={(e) => {
+      const format = e.currentTarget.value as ExportFormat
+      e.currentTarget.value = ''
+      if (format) app.exportRows({ kind: 'table', query: query() }, format, table)
+    }}
+    aria-label="Export rows"
+    title="Export the rows shown (with current filters and sort)"
+  >
+    <option value="">Export…</option>
+    <option value="csv">CSV</option>
+    <option value="json">JSON</option>
+  </select>
   {#if editable}
     <button onclick={insertRow} title="Insert a row of default values">+ Row</button>
     <button onclick={deleteSelectedRows} disabled={!selected && selectedRows.size === 0} title="Delete selected rows (Delete)">
@@ -542,6 +557,14 @@
     border-right: 1px solid var(--border);
     font-family: var(--mono);
     font-size: 12px;
+  }
+  .export {
+    font: inherit;
+    color: inherit;
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 6px;
   }
   .row.picked {
     background: var(--bg-active);

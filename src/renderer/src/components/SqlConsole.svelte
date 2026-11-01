@@ -148,6 +148,10 @@
               failed
             {/if}
             · {r.ms} ms
+            {#if r.kind === 'rows'}
+              · <button class="link" onclick={() => app.exportRows({ kind: 'sql', sql: r.sql }, 'csv', 'query')}>CSV</button>
+              <button class="link" onclick={() => app.exportRows({ kind: 'sql', sql: r.sql }, 'json', 'query')}>JSON</button>
+            {/if}
           </span>
         </header>
         {#if r.kind === 'error'}
@@ -246,6 +250,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .link {
+    border: none;
+    background: none;
+    padding: 0 2px;
+    color: var(--accent);
+    font-size: 12px;
   }
   .error {
     margin: 0;

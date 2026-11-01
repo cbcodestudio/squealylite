@@ -4,6 +4,7 @@
   import TabBar from './components/TabBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import ObjectView from './components/ObjectView.svelte'
+  import ImportWizard from './components/ImportWizard.svelte'
 
   let dragging = $state(false)
 
@@ -15,6 +16,7 @@
       else if (cmd === 'closeTab') app.close()
       else if (cmd === 'undo') app.undo()
       else if (cmd === 'redo') app.redo()
+      else if (cmd === 'importCsv' && app.active) app.importing = true
     })
   )
 
@@ -53,11 +55,17 @@
       <button onclick={() => (app.error = null)}>Dismiss</button>
     </div>
   {/if}
+  {#if app.notice}
+    <div class="notice" role="status">{app.notice}</div>
+  {/if}
   {#if app.active}
     <div class="workspace">
       <Sidebar tab={app.active} />
       <ObjectView tab={app.active} />
     </div>
+    {#if app.importing}
+      {#key app.active.tabId}<ImportWizard tab={app.active} />{/key}
+    {/if}
   {:else}
     <div class="empty">
       <p>Open a SQLite database to get started.</p>
@@ -93,6 +101,11 @@
   }
   .hint {
     font-size: 12px;
+  }
+  .notice {
+    padding: 6px 12px;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
   }
   .error {
     display: flex;

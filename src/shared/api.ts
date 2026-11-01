@@ -96,6 +96,32 @@ export type StatementResult =
   | { kind: 'changes'; sql: string; changes: number; ms: number }
   | { kind: 'error'; sql: string; message: string; ms: number }
 
+export type ExportFormat = 'csv' | 'json'
+export type ExportSource = { kind: 'table'; query: RowQuery } | { kind: 'sql'; sql: string }
+
+export interface CsvOptions {
+  /** Field delimiter, or null to detect it. */
+  delimiter: string | null
+  /** First row holds column names. */
+  header: boolean
+  /** Import empty fields as NULL rather than ''. */
+  emptyAsNull: boolean
+}
+
+export interface CsvPreview {
+  delimiter: string
+  columns: string[]
+  /** The first rows of data, for display. */
+  rows: string[][]
+  /** Suggested column types inferred from the sampled rows. */
+  types: string[]
+}
+
+export type ImportTarget =
+  | { kind: 'new'; table: string; columns: { name: string; type: string }[] }
+  /** mapping[i] is the table column for CSV column i, or null to skip it. */
+  | { kind: 'existing'; table: string; mapping: (string | null)[] }
+
 /** Methods implemented by the DB worker: name → [args, result]. */
 export interface WorkerMethods {
   open: [{ path: string }, { sqliteVersion: string }]
@@ -115,6 +141,9 @@ export interface WorkerMethods {
   applySchema: [{ draft: SchemaDraft }, void]
   dropTable: [{ table: string }, void]
   execute: [{ sql: string; maxRows: number }, StatementResult[]]
+  exportRows: [{ source: ExportSource; format: ExportFormat; path: string }, { rows: number }]
+  previewCsv: [{ path: string; options: CsvOptions }, CsvPreview]
+  importCsv: [{ path: string; options: CsvOptions; target: ImportTarget }, { rows: number }]
 }
 
 export type WorkerMethod = keyof WorkerMethods
@@ -151,4 +180,4 @@ export type WorkerResponse =
   | { id: number; ok: true; result: unknown; state: SessionState }
   | { id: number; ok: false; error: { message: string; code?: string }; state: SessionState }
 
-export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab' | 'undo' | 'redo'
+export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab' | 'undo' | 'redo' | 'importCsv'

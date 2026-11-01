@@ -76,6 +76,26 @@ export class DbSession {
   }
 
   /**
+   * Like mutateSchema, for long-running changes such as imports: runs `change`
+   * inside one transaction and records the whole thing as a single snapshot.
+   */
+  async mutateAsync<T>(label: string, change: (db: Database.Database) => Promise<T>): Promise<T> {
+    const db = this.current
+    const image = db.serialize()
+    db.exec('BEGIN')
+    try {
+      const result = await change(db)
+      db.exec('COMMIT')
+      this.history.record({ kind: 'snapshot', label, image })
+      return result
+    } catch (e) {
+      db.close()
+      this.current = openImage(image)
+      throw e
+    }
+  }
+
+  /**
    * Run a SQL script. If any statement can write, a snapshot is taken first so
    * the whole run is one undo step (also covering statements before an error).
    */

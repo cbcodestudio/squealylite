@@ -16,7 +16,8 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.3"
+    "better-sqlite3": "^13.0.3",
+    "csv-parse": "^7.0.3"
   },
   "devDependencies": {
     "@codemirror/lang-sql": "^6.10.0",

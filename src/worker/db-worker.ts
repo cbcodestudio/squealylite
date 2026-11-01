@@ -13,6 +13,8 @@ import { quoteIdent } from '../shared/sql'
 import { countRows, queryRows, tableInfo } from './data'
 import { DbSession } from './db-session'
 import { deleteRows, insertRow, updateCell } from './edits'
+import { importCsv, previewCsv } from './io/csv'
+import { exportRows } from './io/export'
 import { applyPlan } from './schema/apply'
 import { readDraft, readTable } from './schema/introspect'
 import { planSchema } from './schema/planner'
@@ -125,13 +127,33 @@ const handlers: Handlers = {
     return requireSession().runScript(sql, maxRows)
   },
 
+  exportRows({ source, format, path }) {
+    return { rows: exportRows(requireDb(), source, format, path) }
+  },
+
+  previewCsv({ path, options }) {
+    return previewCsv(path, options)
+  },
+
+  async importCsv({ path, options, target }) {
+    const rows = await requireSession().mutateAsync('Import CSV', (db) => importCsv(db, path, options, target))
+    return { rows }
+  },
+
   dropTable({ table }) {
     readTable(requireDb(), table)
     requireSession().mutateSchema(`Drop table ${table}`, (db) => db.exec(`DROP TABLE ${quoteIdent(table)}`))
   }
 }
 
-parentPort!.on('message', async (req: WorkerRequest) => {
+// Handle one request at a time: an async handler (e.g. a streaming import holding
+// a transaction open) must not interleave with other calls.
+let queue: Promise<void> = Promise.resolve()
+parentPort!.on('message', (req: WorkerRequest) => {
+  queue = queue.then(() => handle(req))
+})
+
+async function handle(req: WorkerRequest): Promise<void> {
   let res: WorkerResponse
   try {
     const handler = handlers[req.method] as (args: unknown) => unknown
@@ -142,4 +164,4 @@ parentPort!.on('message', async (req: WorkerRequest) => {
     res = { id: req.id, ok: false, error: { message: err.message ?? String(e), code: err.code }, state: session?.state() ?? CLEAN }
   }
   parentPort!.postMessage(res)
-})
+}

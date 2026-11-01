@@ -1,5 +1,16 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { MenuCommand, RendererMethod, SessionInfo, WorkerArgs, WorkerResult } from '../shared/api'
+import type {
+  CsvOptions,
+  CsvPreview,
+  ExportFormat,
+  ExportSource,
+  ImportTarget,
+  MenuCommand,
+  RendererMethod,
+  SessionInfo,
+  WorkerArgs,
+  WorkerResult
+} from '../shared/api'
 
 const api = {
   openDialog: (): Promise<SessionInfo | null> => ipcRenderer.invoke('app:openDialog'),
@@ -8,6 +19,18 @@ const api = {
   save: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:save', tabId),
   saveAs: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:saveAs', tabId),
   close: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:close', tabId),
+
+  exportRows: (
+    tabId: string,
+    source: ExportSource,
+    format: ExportFormat,
+    name: string
+  ): Promise<{ rows: number; file: string } | null> => ipcRenderer.invoke('app:export', tabId, source, format, name),
+  pickCsv: (): Promise<{ token: string; name: string } | null> => ipcRenderer.invoke('app:pickCsv'),
+  previewCsv: (tabId: string, token: string, options: CsvOptions): Promise<CsvPreview> =>
+    ipcRenderer.invoke('app:previewCsv', tabId, token, options),
+  importCsv: (tabId: string, token: string, options: CsvOptions, target: ImportTarget): Promise<{ rows: number }> =>
+    ipcRenderer.invoke('app:importCsv', tabId, token, options, target),
 
   db: <M extends RendererMethod>(tabId: string, method: M, args: WorkerArgs<M>): Promise<WorkerResult<M>> =>
     ipcRenderer.invoke('db:call', tabId, method, args),

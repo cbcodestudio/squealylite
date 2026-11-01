@@ -111,22 +111,31 @@ export function countRows(db: Database.Database, q: RowQuery): number {
     .get(...where.params) as number
 }
 
-export function queryRows(db: Database.Database, q: RowQuery & { offset: number; limit: number }): CellValue[][] {
+/** SELECT for a table's rows under a query's filters and sort; optionally with the rowid first. */
+export function buildSelect(
+  db: Database.Database,
+  q: RowQuery,
+  withRowid: boolean
+): { sql: string; params: unknown[]; info: TableInfo } {
   const info = tableInfo(db, q.table)
   const where = compileWhere(q, info.columns)
   const cols = info.columns.map((c) => quoteIdent(c.name))
-  const select = info.rowidAlias ? [info.rowidAlias, ...cols] : cols
+  const select = withRowid && info.rowidAlias ? [info.rowidAlias, ...cols] : cols
 
   const order = q.sort.map((s) => `${quoteIdent(s.column)}${s.desc ? ' desc' : ''}`)
   // A rowid tiebreaker keeps paging stable when sorting by a column with duplicates.
   if (order.length > 0 && info.rowidAlias) order.push(info.rowidAlias)
   const orderSql = order.length > 0 ? ` order by ${order.join(', ')}` : ''
+  return { sql: `select ${select.join(', ')} from ${quoteIdent(q.table)}${where.sql}${orderSql}`, params: where.params, info }
+}
 
-  const stmt = db
-    .prepare(`select ${select.join(', ')} from ${quoteIdent(q.table)}${where.sql}${orderSql} limit ? offset ?`)
+export function queryRows(db: Database.Database, q: RowQuery & { offset: number; limit: number }): CellValue[][] {
+  const { sql, params } = buildSelect(db, q, true)
+  const rows = db
+    .prepare(`${sql} limit ? offset ?`)
     .raw()
     .safeIntegers()
-  const rows = stmt.all(...where.params, q.limit, q.offset) as unknown[][]
+    .all(...params, q.limit, q.offset) as unknown[][]
   return rows.map((r) => r.map(encodeValue))
 }
 

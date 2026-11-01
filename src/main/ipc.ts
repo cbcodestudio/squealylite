@@ -1,7 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import { freemem } from 'node:os'
 import { statSync } from 'node:fs'
+import { basename, extname } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { RENDERER_METHODS, type RendererMethod, type SessionInfo } from '../shared/api'
+import {
+  RENDERER_METHODS,
+  type CsvOptions,
+  type ExportFormat,
+  type ExportSource,
+  type ImportTarget,
+  type RendererMethod,
+  type SessionInfo
+} from '../shared/api'
 import * as sessions from './sessions'
 
 const LARGE_FILE_BYTES = 1024 ** 3
@@ -9,6 +19,15 @@ const DB_FILTERS = [
   { name: 'SQLite databases', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
   { name: 'All files', extensions: ['*'] }
 ]
+
+/** CSV files picked for import, by token, so the renderer never handles paths. */
+const pickedFiles = new Map<string, string>()
+
+function pickedPath(token: string): string {
+  const path = pickedFiles.get(token)
+  if (!path) throw new Error('The selected file is no longer available; pick it again')
+  return path
+}
 
 function winOf(e: IpcMainInvokeEvent): BrowserWindow {
   return BrowserWindow.fromWebContents(e.sender)!
@@ -103,6 +122,42 @@ export function registerIpc(): void {
     if (!(await confirmDiscard(winOf(e), s.state.dirty ? [s] : []))) return false
     await sessions.close(s)
     return true
+  })
+
+  ipcMain.handle('app:export', async (e, tabId: string, source: ExportSource, format: ExportFormat, name: string) => {
+    if (format !== 'csv' && format !== 'json') throw new Error(`Unknown export format: ${format}`)
+    const s = sessions.get(tabId)
+    const { canceled, filePath } = await dialog.showSaveDialog(winOf(e), {
+      defaultPath: `${name.replace(/[\\/:*?"<>|]/g, '_')}.${format}`,
+      filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'JSON', extensions: ['json'] }]
+    })
+    if (canceled || !filePath) return null
+    const { rows } = await sessions.call(s, 'exportRows', { source, format, path: filePath })
+    return { rows, file: basename(filePath) }
+  })
+
+  ipcMain.handle('app:pickCsv', async (e) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(winOf(e), {
+      properties: ['openFile'],
+      filters: [
+        { name: 'Delimited text', extensions: ['csv', 'tsv', 'txt'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    })
+    if (canceled || filePaths.length === 0) return null
+    const token = randomUUID()
+    pickedFiles.set(token, filePaths[0])
+    return { token, name: basename(filePaths[0], extname(filePaths[0])) }
+  })
+
+  ipcMain.handle('app:previewCsv', (_e, tabId: string, token: string, options: CsvOptions) =>
+    sessions.call(sessions.get(tabId), 'previewCsv', { path: pickedPath(token), options })
+  )
+
+  ipcMain.handle('app:importCsv', async (_e, tabId: string, token: string, options: CsvOptions, target: ImportTarget) => {
+    const result = await sessions.call(sessions.get(tabId), 'importCsv', { path: pickedPath(token), options, target })
+    pickedFiles.delete(token)
+    return result
   })
 
   ipcMain.handle('db:call', (_e, tabId: string, method: string, args: unknown) => {

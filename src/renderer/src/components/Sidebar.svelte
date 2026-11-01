@@ -13,8 +13,11 @@
 </script>
 
 <nav class="sidebar" aria-label="Schema objects">
-  <button class="console" class:selected={tab.mode === 'console'} onclick={app.openConsole}>
+  <button class="tool" class:selected={tab.mode === 'console'} onclick={app.openConsole}>
     <span class="name">SQL console</span>
+  </button>
+  <button class="tool" onclick={() => (app.importing = true)}>
+    <span class="name">Import CSV…</span>
   </button>
   {#each groups as group (group.type)}
     {@const items = tab.objects.filter((o) => o.type === group.type)}
@@ -58,7 +61,7 @@
     color: var(--fg-muted);
     margin: 10px 12px 4px;
   }
-  .console {
+  .tool {
     font-weight: 600;
     margin-bottom: 4px;
   }
