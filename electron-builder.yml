@@ -9,10 +9,13 @@ files:
   - out/**
   - package.json
   # better-sqlite3 ships SQLite's source and every platform's binary; keep only what runs.
-  - '!node_modules/better-sqlite3/{deps,src,binding.gyp}/**'
-  - '!node_modules/better-sqlite3/{deps,src,binding.gyp}'
+  - '!node_modules/better-sqlite3/{deps,src,build,binding.gyp}/**'
+  - '!node_modules/better-sqlite3/{deps,src,build,binding.gyp}'
 asarUnpack:
   - '**/*.node'
+# better-sqlite3 ships prebuilt N-API binaries for every target and loads them directly,
+# so there is nothing to compile (and node-gyp can't cross-compile anyway).
+npmRebuild: false
 
 fileAssociations:
   - ext: [db, sqlite, sqlite3, db3]
@@ -35,7 +38,8 @@ linux:
     - '!node_modules/better-sqlite3/prebuilds/{darwin,win32}-*'
 
 win:
-  target: nsis
+  # nsis is the installer (needs Wine when built on Linux); zip runs without installing.
+  target: [nsis, zip]
   files:
     - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'
 
