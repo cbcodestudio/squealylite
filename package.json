@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "productName": "Squealy Lite",
   "description": "Lightweight in-memory SQLite viewer and editor",
-  "homepage": "https://chrisbeaver.github.io/sqlite-editor/",
+  "homepage": "https://squealylite.cbcodestudio.com/",
   "repository": "github:chrisbeaver/sqlite-editor",
   "main": "out/main/index.js",
   "type": "module",
