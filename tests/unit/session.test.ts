@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DbSession, RELOAD_LABEL } from '../../src/worker/db-session'
+import { updateCell } from '../../src/worker/edits'
 import { loadIntoMemory, saveToFile } from '../../src/worker/session'
 
 let dir: string
@@ -100,5 +102,55 @@ describe('saveToFile', () => {
     const disk = new Database(dest, { readonly: true })
     expect(disk.prepare('select count(*) from t').pluck().get()).toBe(2)
     disk.close()
+  })
+})
+
+describe('DbSession.reload', () => {
+  const names = (s: DbSession) => s.db.prepare('select name from t order by id').pluck().all()
+
+  it('loads changes made by another program as one undoable step, and stays clean', () => {
+    const path = join(dir, 'r.db')
+    const other = makeDb(path, true)
+    const s = DbSession.load(path)
+
+    other.exec(`update t set name = 'A' where id = 1`)
+    expect(s.reload(path)).toBe(true)
+    expect(names(s)).toEqual(['A', 'b'])
+    expect(s.state()).toMatchObject({ dirty: false, undoLabel: RELOAD_LABEL })
+
+    // Undo brings back what was in memory, which no longer matches the file.
+    s.undo()
+    expect(names(s)).toEqual(['a', 'b'])
+    expect(s.state().dirty).toBe(true)
+    s.redo()
+    expect(s.state().dirty).toBe(false)
+  })
+
+  it('folds back-to-back reloads into one step but keeps the user’s edits undoable', () => {
+    const path = join(dir, 'r.db')
+    const other = makeDb(path)
+    const s = DbSession.load(path)
+    s.mutate('t', (db) => updateCell(db, { table: 't', key: { rowid: 2 }, column: 'name', value: 'mine' }))
+    return s.save(path).then(() => {
+      for (const v of ['x', 'y', 'z']) {
+        other.exec(`update t set name = '${v}' where id = 1`)
+        expect(s.reload(path)).toBe(true)
+      }
+      expect(names(s)).toEqual(['z', 'mine'])
+      s.undo() // all three reloads at once
+      expect(names(s)).toEqual(['a', 'mine'])
+      expect(s.state().undoLabel).not.toBe(RELOAD_LABEL)
+      s.undo() // the user's edit
+      expect(names(s)).toEqual(['a', 'b'])
+    })
+  })
+
+  it('does nothing when the file holds the same data', () => {
+    const path = join(dir, 'r.db')
+    const other = makeDb(path)
+    const s = DbSession.load(path)
+    other.exec('vacuum') // rewrites the file and bumps header counters, same rows
+    expect(s.reload(path)).toBe(false)
+    expect(s.state()).toMatchObject({ dirty: false, canUndo: false })
   })
 })

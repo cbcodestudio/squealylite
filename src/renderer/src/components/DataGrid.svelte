@@ -8,7 +8,7 @@
   import FilterBar from './FilterBar.svelte'
   import Icon from './Icon.svelte'
 
-  let { tabId, table, version }: { tabId: string; table: string; version: number } = $props()
+  let { tabId, table, version, reloads }: { tabId: string; table: string; version: number; reloads: number } = $props()
 
   const ROW_H = 28
   const HEADER_H = 32
@@ -45,6 +45,60 @@
   let stalePages = new Map<number, CellValue[][]>()
   const inflight = new Set<string>()
   let generation = $state(0)
+
+  // After another program changes the file, cells that changed (and new rows) flash briefly.
+  const FLASH_MS = 1800
+  /** `${row}:${col}`, or `${row}:*` for a new row. */
+  const flashing = new SvelteSet<string>()
+  /**
+   * Rows cached before the reload, by identity; the generation whose pages are
+   * compared with them; and which pages were cached (only those are compared, so
+   * rows scrolled to later don't count as new).
+   */
+  let previous: { gen: number; rows: Map<string, CellValue[]>; pages: Set<number> } | null = null
+  let flashTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Identity of a row across reloads: rowid or primary key, else its position. */
+  function identity(row: CellValue[], index: number): string {
+    const key = info ? rowKey(info, row) : null
+    return key ? JSON.stringify(key) : `#${index}`
+  }
+
+  const sameValue = (a: CellValue | undefined, b: CellValue | undefined) =>
+    a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
+
+  function rememberRows(gen: number) {
+    const rows = new Map<string, CellValue[]>()
+    for (const [p, page] of pages) page.forEach((r, k) => rows.set(identity(r, p * PAGE + k), r))
+    previous = { gen, rows, pages: new Set(pages.keys()) }
+    // Pages that arrive later (scrolling) aren't compared.
+    clearTimeout(flashTimer)
+    flashTimer = setTimeout(endFlash, FLASH_MS)
+  }
+
+  function endFlash() {
+    flashing.clear()
+    previous = null
+  }
+
+  function flashChanges(p: number, rows: CellValue[][]) {
+    if (!info || !previous || !previous.pages.has(p)) return
+    rows.forEach((row, k) => {
+      const i = p * PAGE + k
+      const old = previous!.rows.get(identity(row, i))
+      if (!old) {
+        flashing.add(`${i}:*`)
+        return
+      }
+      info!.columns.forEach((_c, ci) => {
+        if (!sameValue(old[ci + offset], row[ci + offset])) {
+          flashing.add(`${i}:${ci}`)
+        }
+      })
+    })
+  }
+
+  const isFlashing = (i: number, ci: number) => flashing.has(`${i}:${ci}`) || flashing.has(`${i}:*`)
 
   let scroller = $state<HTMLDivElement>()
   let editor = $state<HTMLTextAreaElement>()
@@ -126,14 +180,20 @@
     return () => clearTimeout(timer)
   })
 
-  // Data changed (edit, undo, redo): reload in place.
+  // Data changed (edit, undo, redo, or another program): reload in place.
   let seenVersion = untrack(() => version)
+  let seenReloads = untrack(() => reloads)
   $effect(() => {
     if (version === seenVersion) return
     seenVersion = version
+    const fromDisk = reloads !== seenReloads
+    seenReloads = reloads
     untrack(() =>
       void app.run(async () => {
+        endFlash()
         await loadInfo()
+        // The cached pages still hold the old rows; reload() starts generation + 1.
+        if (fromDisk) rememberRows(generation + 1)
         await reload(true)
       })
     )
@@ -157,6 +217,7 @@
       if (gen !== generation) return
       elapsedMs = Math.round(performance.now() - started)
       pages.set(p, rows)
+      if (previous?.gen === gen) flashChanges(p, rows)
       evictFarPages(p)
       if (p === 0 && !autosized) fitColumns(rows)
     })
@@ -513,6 +574,7 @@
             <div
               class="cell {cellClass(v)}"
               class:selected={selected?.row === i && selected?.col === ci}
+              class:fresh={isFlashing(i, ci)}
               style:width="{widths[ci]}px"
               role="gridcell"
               tabindex="-1"
@@ -622,6 +684,19 @@
     border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     font-family: var(--mono);
     font-size: 12px;
+  }
+  /* Changed by another program: a soft highlight that fades out. */
+  .cell.fresh {
+    animation: fresh 1.8s ease-out;
+  }
+  @keyframes fresh {
+    0%,
+    25% {
+      background: color-mix(in srgb, var(--accent-solid) 22%, transparent);
+    }
+    100% {
+      background: transparent;
+    }
   }
   .cell.selected {
     background: var(--accent-soft);

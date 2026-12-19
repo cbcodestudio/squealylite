@@ -10,6 +10,7 @@ A lightweight desktop app (macOS, Linux, Windows) for viewing and editing SQLite
 - Edit cells, insert and delete rows, with undo/redo (survives saving)
 - Schema editor: columns, types, keys, constraints, foreign keys, indexes, with an SQL preview before applying
 - SQL console with autocomplete; each run is one undo step
+- Live reload: when another program changes an open file, it reloads (one undo step) and the changed cells briefly highlight; unsaved edits are never replaced without asking
 - CSV import; CSV/JSON export of tables and queries, SQL (INSERT) export of tables; export the whole database as an SQL script
 
 ## Development
@@ -51,4 +52,6 @@ The site in [`site/`](site/) is deployed to GitHub Pages by the [Pages workflow]
 
 ## How it works
 
-Each open database lives in its own worker thread (better-sqlite3) as an in-memory copy, so long queries never block the window. Saving uses SQLite's backup API, which writes transactionally and respects other connections. Schema changes use `ALTER TABLE` where SQLite supports it and otherwise the [12-step table rebuild](https://sqlite.org/lang_altertable.html#otheralter), in one transaction.
+Each open database lives in its own worker thread (better-sqlite3) as an in-memory copy, so long queries never block the window. Saving uses SQLite's backup API, which writes transactionally and respects other connections. Open files are watched (folder change events, backed by one-second polling for network shares and WSL's `/mnt` drives, plus the `-wal` file, where WAL-mode commits land). When the file changes and there are no unsaved edits, it is reloaded as one undoable step; back-to-back reloads fold into one step, so a busy writer can't push your edits out of the undo history. With unsaved edits, a banner offers to reload or keep them, and saving warns before overwriting the other program's changes. The app's own saves are not treated as outside changes.
+
+Schema changes use `ALTER TABLE` where SQLite supports it and otherwise the [12-step table rebuild](https://sqlite.org/lang_altertable.html#otheralter), in one transaction.

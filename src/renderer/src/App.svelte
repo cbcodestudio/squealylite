@@ -61,6 +61,17 @@
 >
   <TabBar />
   {#if app.active}
+    {#if app.active.diskConflict}
+      <div class="disk-banner" role="alert">
+        <Icon name="alert" size={16} />
+        <span class="msg">
+          <strong>{app.active.name}</strong> was changed by another program. Reloading replaces your unsaved changes;
+          you can undo it.
+        </span>
+        <button class="btn sm" onclick={app.keepMine}>Keep my changes</button>
+        <button class="btn primary sm" onclick={app.reloadFromDisk}><Icon name="refresh" size={14} /> Reload</button>
+      </div>
+    {/if}
     <div class="workspace">
       <Sidebar tab={app.active} />
       <ObjectView tab={app.active} />
@@ -129,6 +140,31 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+  .disk-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px 8px 16px;
+    font-size: 13px;
+    color: var(--fg);
+    background: color-mix(in srgb, var(--accent-solid) 8%, var(--surface));
+    border-bottom: 1px solid color-mix(in srgb, var(--accent-solid) 22%, var(--border));
+    animation: banner-in 0.25s var(--ease);
+  }
+  .disk-banner > :global(svg) {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .disk-banner .msg {
+    flex: 1;
+    min-width: 0;
+  }
+  @keyframes banner-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
   }
   .workspace {
     flex: 1;

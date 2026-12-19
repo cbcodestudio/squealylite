@@ -13,6 +13,9 @@
         <button class="tab-label" onclick={() => (app.activeId = tab.tabId)} title={tab.name}>
           <span class="text">{tab.name}</span>
           {#if tab.dirty}<span class="dirty" aria-label="unsaved changes"></span>{/if}
+          {#key tab.reloads}
+            {#if tab.reloads > 0}<span class="pulse" aria-hidden="true"></span>{/if}
+          {/key}
         </button>
         <button class="close" onclick={() => app.close(tab.tabId)} aria-label="Close {tab.name}">
           <Icon name="x" size={13} />
@@ -95,6 +98,40 @@
     border-radius: 50%;
     background: var(--accent-solid);
     flex-shrink: 0;
+  }
+  /* Another program changed the file and it was reloaded: a dot that ripples, then fades. */
+  .pulse {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-solid);
+    flex-shrink: 0;
+    animation: pulse-fade 3.2s ease-out forwards;
+  }
+  .pulse::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--accent-solid);
+    animation: ripple 1.1s ease-out 2;
+  }
+  @keyframes ripple {
+    to {
+      transform: scale(3);
+      opacity: 0;
+    }
+  }
+  @keyframes pulse-fade {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      width: 0;
+    }
   }
   .close {
     display: grid;

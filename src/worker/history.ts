@@ -60,6 +60,11 @@ export class History {
     return this.index < this.entries.length ? this.entries[this.index].label : null
   }
 
+  /** True if the latest change is `label`, with nothing to redo, so a repeat can be folded into it. */
+  isLatest(label: string): boolean {
+    return this.index > 0 && this.index === this.entries.length && this.entries[this.index - 1].label === label
+  }
+
   markSaved(): void {
     this.savedId = this.currentId
   }

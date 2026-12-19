@@ -10,6 +10,10 @@ export interface Tab extends SessionInfo {
   mode: 'object' | 'create' | 'console'
   /** SQL console contents, kept while switching views. */
   console: { text: string; results: StatementResult[]; running: boolean }
+  /** Times the file was reloaded after another program changed it; views use it to highlight what changed. */
+  reloads: number
+  /** Another program changed the file while there are unsaved edits. */
+  diskConflict: boolean
 }
 
 function isTextField(el: Element | null): boolean {
@@ -40,6 +44,18 @@ class AppState {
       if (tab) Object.assign(tab, info)
     })
     window.api.onSessionOpened((info) => void this.run(() => this.adopt(info)))
+    window.api.onSessionReloaded((info) => {
+      const tab = this.tabs.find((t) => t.tabId === info.tabId)
+      if (!tab) return
+      Object.assign(tab, info)
+      tab.diskConflict = false
+      tab.reloads++
+      void this.dataChanged(tab)
+    })
+    window.api.onDiskConflict((tabId) => {
+      const tab = this.tabs.find((t) => t.tabId === tabId)
+      if (tab) tab.diskConflict = true
+    })
     window.api.onError((msg) => (this.error = msg))
   }
 
@@ -57,7 +73,7 @@ class AppState {
   private async adopt(info: SessionInfo | null | undefined): Promise<void> {
     if (!info) return
     if (!this.tabs.some((t) => t.tabId === info.tabId)) {
-      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0,
+      this.tabs.push({ ...info, objects: [], selected: null, counts: {}, version: 0, reloads: 0, diskConflict: false,
         mode: 'object',
         console: { text: '', results: [], running: false }
       })
@@ -129,11 +145,30 @@ class AppState {
       return true
     }, true)
     // Refresh even on failure: a failed call may still have changed history state.
+    await this.dataChanged(tab)
+    return ok === true
+  }
+
+  /** Refresh everything that shows the tab's data. */
+  private async dataChanged(tab: Tab) {
     tab.version++
     tab.counts = {}
     await this.refresh(tab.tabId)
+    // The selected object may be gone (dropped by another program, or by undo).
+    if (tab.selected && !tab.objects.some((o) => o.name === tab.selected)) tab.selected = null
     if (tab.selected) this.loadCount(tab, tab.selected)
-    return ok === true
+  }
+
+  /** Load the file as it is now, replacing unsaved edits; the replacement can be undone. */
+  reloadFromDisk = () => {
+    const tab = this.active
+    if (!tab) return
+    tab.diskConflict = false
+    void this.run(() => window.api.reloadFromDisk(tab.tabId), true)
+  }
+
+  keepMine = () => {
+    if (this.active) this.active.diskConflict = false
   }
 
   undo = () => {

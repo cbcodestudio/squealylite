@@ -127,6 +127,8 @@ export type ImportTarget =
 export interface WorkerMethods {
   open: [{ path: string }, { sqliteVersion: string }]
   save: [{ path: string }, void]
+  /** Load the file's current contents as one undoable step; `changed` is false if it matched. */
+  reload: [{ path: string; ifClean: boolean }, { changed: boolean; skipped: boolean }]
   listObjects: [void, SchemaObject[]]
   rowCount: [{ table: string }, number]
   tableInfo: [{ table: string }, TableInfo]

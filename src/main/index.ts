@@ -130,6 +130,12 @@ if (!app.requestSingleInstanceLock()) {
     sessions.setChangeListener((info) => {
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('session:update', info)
     })
+    sessions.setDiskListener((e) => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (e.kind === 'reloaded') w.webContents.send('session:reloaded', e.info)
+        else w.webContents.send('session:diskConflict', e.tabId)
+      }
+    })
     setRecentListener(rebuildMenu)
     createWindow()
     app.on('activate', () => {

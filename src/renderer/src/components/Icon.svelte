@@ -23,6 +23,7 @@
     'chevron-up': '<path d="m7 14.5 5-5 5 5"/>',
     'chevron-down': '<path d="m7 9.5 5 5 5-5"/>',
     columns: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v3.5H16"/>',
     code: '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/>',
     null: '<circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/>',
     alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.3v.2"/>',

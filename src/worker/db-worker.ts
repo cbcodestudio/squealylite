@@ -61,6 +61,13 @@ const handlers: Handlers = {
     return requireSession().save(path)
   },
 
+  reload({ path, ifClean }) {
+    const s = requireSession()
+    // An edit may have been queued after main decided the database was clean.
+    if (ifClean && s.history.dirty) return { changed: false, skipped: true }
+    return { changed: s.reload(path), skipped: false }
+  },
+
   listObjects() {
     return requireDb()
       .prepare(

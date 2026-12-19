@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path'
 import { statSync } from 'node:fs'
+import { watchDatabase } from './watch'
 import { Worker } from 'node:worker_threads'
 import type { SessionInfo, SessionState, WorkerArgs, WorkerMethod, WorkerResponse, WorkerResult } from '../shared/api'
 
@@ -12,7 +13,17 @@ export interface Session {
   id: string
   path: string
   sizeBytes: number
-  mtimeMs: number
+  /** The file's state (see diskSignature) when it was loaded, saved or reloaded. */
+  diskSig: string | null
+  /** The file changed while there were unsaved edits, and the user was told. */
+  conflict: boolean
+  /** Our own save is writing the file; its change events are not news. */
+  saving: boolean
+  closed: boolean
+  unwatch: () => void
+  /** A disk check is running; `recheck` asks for another one when it ends. */
+  checking: boolean
+  recheck: boolean
   state: SessionState
   worker: Worker
   pending: Map<number, Pending>
@@ -26,6 +37,30 @@ let seq = 0
 let onChange: (info: SessionInfo) => void = () => {}
 export function setChangeListener(fn: typeof onChange): void {
   onChange = fn
+}
+
+export type DiskEvent = { kind: 'reloaded'; info: SessionInfo } | { kind: 'conflict'; tabId: string }
+/** Called when another program changed an open file: it was reloaded, or it conflicts with unsaved edits. */
+let onDisk: (e: DiskEvent) => void = () => {}
+export function setDiskListener(fn: typeof onDisk): void {
+  onDisk = fn
+}
+
+/**
+ * Size and modification time of the file and its -wal file. In WAL mode,
+ * other programs' commits land in the -wal file and leave the database file untouched.
+ */
+export function diskSignature(path: string): string | null {
+  const part = (p: string) => {
+    try {
+      const st = statSync(p)
+      return `${st.ino}:${st.size}:${st.mtimeMs}`
+    } catch {
+      return '-'
+    }
+  }
+  const main = part(path)
+  return main === '-' ? null : `${main}|${part(`${path}-wal`)}`
 }
 
 export function info(s: Session): SessionInfo {
@@ -56,12 +91,19 @@ export function call<M extends WorkerMethod>(s: Session, method: M, args: Worker
 
 export async function open(path: string): Promise<Session> {
   const st = statSync(path)
+  const diskSig = diskSignature(path)
   const worker = new Worker(join(import.meta.dirname, 'db-worker.js'))
   const s: Session = {
     id: `tab${++seq}`,
     path,
     sizeBytes: st.size,
-    mtimeMs: st.mtimeMs,
+    diskSig,
+    conflict: false,
+    saving: false,
+    closed: false,
+    unwatch: () => {},
+    checking: false,
+    recheck: false,
     state: { dirty: false, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, historyTruncated: false },
     worker,
     pending: new Map(),
@@ -91,28 +133,95 @@ export async function open(path: string): Promise<Session> {
     throw e
   }
   sessions.set(s.id, s)
+  s.unwatch = watchDatabase(path, () => void checkDisk(s))
   return s
 }
 
-/** Returns true if the file changed on disk since it was loaded or last saved. */
+/** Returns true if the file changed on disk since it was loaded, saved or reloaded. */
 export function changedOnDisk(s: Session): boolean {
+  const sig = diskSignature(s.path)
+  return sig !== null && sig !== s.diskSig
+}
+
+/**
+ * The file may have changed. With no unsaved edits, load it (one undoable step).
+ * With unsaved edits, leave memory alone and tell the user once.
+ */
+async function checkDisk(s: Session): Promise<void> {
+  if (s.checking) {
+    s.recheck = true
+    return
+  }
+  s.checking = true
   try {
-    return statSync(s.path).mtimeMs !== s.mtimeMs
-  } catch {
-    return false
+    do {
+      s.recheck = false
+      if (s.saving || s.closed || !changedOnDisk(s)) continue
+      if (s.state.dirty) {
+        if (!s.conflict) {
+          s.conflict = true
+          onDisk({ kind: 'conflict', tabId: s.id })
+        }
+        continue
+      }
+      await reload(s, true)
+    } while (s.recheck)
+  } finally {
+    s.checking = false
   }
 }
 
+/**
+ * Load the file's current contents into the session. With `ifClean`, does
+ * nothing if there are unsaved edits (they are reported as a conflict instead).
+ */
+export async function reload(s: Session, ifClean = false): Promise<void> {
+  const sig = diskSignature(s.path)
+  if (sig === null) return // moved or deleted; keep what's in memory
+  let result
+  try {
+    result = await call(s, 'reload', { path: s.path, ifClean })
+  } catch (e) {
+    // Mid-write or locked by the other program: the next change event retries.
+    if (ifClean) return
+    throw e
+  }
+  if (result.skipped) {
+    if (!s.conflict) {
+      s.conflict = true
+      onDisk({ kind: 'conflict', tabId: s.id })
+    }
+    return
+  }
+  s.diskSig = sig
+  s.conflict = false
+  s.sizeBytes = statSync(s.path).size
+  if (result.changed) onDisk({ kind: 'reloaded', info: info(s) })
+  else onChange(info(s))
+}
+
 export async function save(s: Session, path = s.path): Promise<void> {
-  await call(s, 'save', { path })
+  s.saving = true
+  try {
+    await call(s, 'save', { path })
+  } finally {
+    s.saving = false
+  }
   const st = statSync(path)
+  if (path !== s.path) {
+    s.unwatch()
+    s.unwatch = watchDatabase(path, () => void checkDisk(s))
+  }
   s.path = path
   s.sizeBytes = st.size
-  s.mtimeMs = st.mtimeMs
+  s.diskSig = diskSignature(path)
+  s.conflict = false
   onChange(info(s))
 }
 
 export async function close(s: Session): Promise<void> {
+  s.closed = true
+  s.unwatch()
   sessions.delete(s.id)
   await s.worker.terminate()
 }

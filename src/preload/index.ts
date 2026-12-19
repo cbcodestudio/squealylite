@@ -21,6 +21,8 @@ const api = {
   save: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:save', tabId),
   saveAs: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:saveAs', tabId),
   close: (tabId: string): Promise<boolean> => ipcRenderer.invoke('app:close', tabId),
+  /** Load the file's current contents, replacing unsaved edits (undoable). */
+  reloadFromDisk: (tabId: string): Promise<void> => ipcRenderer.invoke('app:reloadFromDisk', tabId),
 
   exportRows: (
     tabId: string,
@@ -55,6 +57,20 @@ const api = {
     const listener = (_e: unknown, message: string) => cb(message)
     ipcRenderer.on('app:error', listener)
     return () => ipcRenderer.off('app:error', listener)
+  },
+
+  /** Another program changed the file and it was reloaded. */
+  onSessionReloaded(cb: (info: SessionInfo) => void): () => void {
+    const listener = (_e: unknown, info: SessionInfo) => cb(info)
+    ipcRenderer.on('session:reloaded', listener)
+    return () => ipcRenderer.off('session:reloaded', listener)
+  },
+
+  /** Another program changed the file while it has unsaved edits. */
+  onDiskConflict(cb: (tabId: string) => void): () => void {
+    const listener = (_e: unknown, tabId: string) => cb(tabId)
+    ipcRenderer.on('session:diskConflict', listener)
+    return () => ipcRenderer.off('session:diskConflict', listener)
   },
 
   onSessionUpdate(cb: (info: SessionInfo) => void): () => void {

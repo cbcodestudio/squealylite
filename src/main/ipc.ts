@@ -145,6 +145,7 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('app:save', (e, tabId: string) => save(winOf(e), sessions.get(tabId)))
+  ipcMain.handle('app:reloadFromDisk', (_e, tabId: string) => sessions.reload(sessions.get(tabId)))
   ipcMain.handle('app:saveAs', (e, tabId: string) => saveAs(winOf(e), sessions.get(tabId)))
 
   ipcMain.handle('app:close', async (e, tabId: string) => {

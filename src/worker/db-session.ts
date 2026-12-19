@@ -6,6 +6,16 @@ import { History, type Change, type SqlChange } from './history'
 import { loadIntoMemory, openImage, saveToFile } from './session'
 
 const MIN_UNDO_BUDGET = 256 * 1024 ** 2
+export const RELOAD_LABEL = 'Reload from disk'
+
+/**
+ * Whether two serialized images hold the same database. The first 100 bytes are
+ * the file header, whose change counters move on every write or checkpoint
+ * even when no data changed.
+ */
+function sameContent(a: Buffer, b: Buffer): boolean {
+  return a.length === b.length && a.subarray(100).equals(b.subarray(100))
+}
 
 /** An open in-memory database together with its undo history. */
 export class DbSession {
@@ -36,6 +46,32 @@ export class DbSession {
   sizeBytes(): number {
     const pages = this.current.pragma('page_count', { simple: true }) as number
     return pages * (this.current.pragma('page_size', { simple: true }) as number)
+  }
+
+  /**
+   * Replace the database with the file's current contents, as one undoable
+   * step, and treat the result as saved. Back-to-back reloads with nothing in
+   * between fold into one step, so a program that writes often can't push the
+   * user's own edits out of the undo history. Returns false if the file holds
+   * the same data as memory (nothing changed).
+   */
+  reload(path: string): boolean {
+    const fresh = loadIntoMemory(path)
+    const live = this.current.serialize()
+    if (sameContent(live, fresh.serialize())) {
+      fresh.close()
+      if (!this.history.dirty) return false
+      // Unsaved edits that happen to match the file: nothing to swap in.
+      this.history.markSaved()
+      return false
+    }
+    this.current.close()
+    this.current = fresh
+    if (!this.history.isLatest(RELOAD_LABEL) || this.history.dirty) {
+      this.history.record({ kind: 'snapshot', label: RELOAD_LABEL, image: live })
+    }
+    this.history.markSaved()
+    return true
   }
 
   async save(path: string): Promise<void> {
