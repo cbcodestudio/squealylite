@@ -1,6 +1,6 @@
 {
   "name": "squealy-lite",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "productName": "Squealy Lite",
   "description": "Lightweight in-memory SQLite viewer and editor",
   "homepage": "https://squealylite.cbcodestudio.com/",
