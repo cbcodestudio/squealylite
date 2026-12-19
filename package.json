@@ -1,7 +1,10 @@
 {
-  "name": "sqlite-editor",
-  "version": "0.1.0",
+  "name": "squealy-lite",
+  "version": "0.2.0",
+  "productName": "Squealy Lite",
   "description": "Lightweight in-memory SQLite viewer and editor",
+  "homepage": "https://chrisbeaver.github.io/sqlite-editor/",
+  "repository": "github:chrisbeaver/sqlite-editor",
   "main": "out/main/index.js",
   "type": "module",
   "author": "Chris <cxb450@gmail.com>",
@@ -42,5 +45,5 @@
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
-  "desktopName": "sqlite-editor.desktop"
+  "desktopName": "squealy-lite.desktop"
 }

@@ -1,6 +1,7 @@
-appId: dev.sqlite-editor.app
-productName: SQLite Editor
-artifactName: ${name}-${version}-${os}-${arch}.${ext}
+appId: dev.squealy-lite.app
+productName: Squealy Lite
+# No version in file names, so releases/latest/download/<name> links stay valid across releases.
+artifactName: Squealy-Lite-${os}-${arch}.${ext}
 directories:
   output: dist
   buildResources: build
@@ -26,6 +27,10 @@ fileAssociations:
 mac:
   target: dmg
   category: public.app-category.developer-tools
+  # No Developer ID certificate: ad-hoc sign so Apple-silicon builds launch instead of
+  # reporting the app as damaged. Hardened runtime would reject Electron's own signature.
+  identity: '-'
+  hardenedRuntime: false
   files:
     - '!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*'
 

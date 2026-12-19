@@ -6,6 +6,7 @@
   import ObjectView from './components/ObjectView.svelte'
   import ImportWizard from './components/ImportWizard.svelte'
   import Icon from './components/Icon.svelte'
+  import squealy from './assets/squealy.png'
 
   let dragging = $state(false)
   let recent = $state<{ name: string; folder: string }[]>([])
@@ -70,8 +71,8 @@
   {:else}
     <div class="welcome">
       <div class="hero">
-        <div class="mark"><Icon name="database" size={26} /></div>
-        <h1>SQLite Editor</h1>
+        <img class="mascot" src={squealy} alt="Squealy, the Squealy Lite pig, hugging a database" width="128" height="128" />
+        <h1>Squealy Lite</h1>
         <p class="lead">Browse, edit and reshape SQLite databases. Changes stay in memory until you save.</p>
         <button class="btn primary lg" onclick={app.open}>
           <Icon name="folder" /> Open database… <span class="kbd">{OPEN_KEY}</span>
@@ -156,18 +157,19 @@
     text-align: center;
     animation: slide-up 0.35s var(--ease);
   }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    margin-bottom: 18px;
-    border-radius: 16px;
-    color: #fff;
-    background: linear-gradient(145deg, color-mix(in srgb, var(--accent-solid) 70%, #fff), var(--accent-solid));
-    box-shadow:
-      0 10px 24px -8px color-mix(in srgb, var(--accent-solid) 70%, transparent),
-      inset 0 1px 0 rgb(255 255 255 / 0.25);
+  .mascot {
+    width: 128px;
+    height: 128px;
+    object-fit: contain;
+    margin-bottom: 14px;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 10px 18px rgb(18 18 28 / 0.12));
+  }
+  @media (prefers-color-scheme: dark) {
+    /* The navy outline sinks into dark backgrounds; a faint halo keeps the silhouette. */
+    .mascot {
+      filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.35)) drop-shadow(0 10px 22px rgb(0 0 0 / 0.5));
+    }
   }
   .hero h1 {
     font-size: 22px;

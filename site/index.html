@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Squealy Lite: a small, fast SQLite editor</title>
+    <meta
+      name="description"
+      content="Squealy Lite is a lightweight desktop app for macOS, Windows and Linux to browse, edit and reshape SQLite databases. Free and open source."
+    />
+    <meta property="og:title" content="Squealy Lite" />
+    <meta property="og:description" content="A small, fast SQLite editor for macOS, Windows and Linux." />
+    <meta property="og:image" content="https://chrisbeaver.github.io/sqlite-editor/img/squealy.png" />
+    <meta name="theme-color" content="#5b5bd6" />
+    <link rel="icon" href="favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap nav-inner">
+        <a class="brand" href="#top" id="top">
+          <img src="favicon.png" alt="" width="32" height="32" />
+          <span>Squealy Lite</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#download">Download</a>
+          <a href="https://github.com/chrisbeaver/sqlite-editor" class="gh">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+              />
+            </svg>
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <img class="mascot" src="img/squealy.png" alt="Squealy the pig, happily hugging a database" width="200" height="218" />
+        <h1>A small, fast SQLite editor <br />for your desktop</h1>
+        <p class="lead">
+          Squealy Lite opens any SQLite database, lets you browse, edit and reshape it, and writes nothing until you
+          save. Free and open source for macOS, Windows and Linux.
+        </p>
+        <div class="cta">
+          <a class="btn primary lg" id="primary-download" href="#download">Download</a>
+          <a class="btn lg" href="#download" id="other-platforms">All platforms</a>
+        </div>
+        <p class="meta" id="release-meta">&nbsp;</p>
+      </section>
+
+      <section class="shot wrap" aria-label="Screenshot">
+        <div class="window">
+          <picture>
+            <source srcset="img/grid-dark.png" media="(prefers-color-scheme: dark)" />
+            <img
+              src="img/grid-light.png"
+              width="2360"
+              height="1440"
+              alt="Squealy Lite showing the books table of a bookshop database, with the schema sidebar on the left"
+            />
+          </picture>
+        </div>
+      </section>
+
+      <section class="features wrap" id="features">
+        <h2>Everything you reach for, nothing you don't</h2>
+        <div class="grid">
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" /></svg>
+            </div>
+            <h3>Browse anything</h3>
+            <p>Tables, views, indexes and triggers. A virtualized grid stays smooth on millions of rows, with sort, filters and search.</p>
+          </article>
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+            </div>
+            <h3>Edit with a safety net</h3>
+            <p>Change cells, add and delete rows. Every change can be undone and redone, even after you save.</p>
+          </article>
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9.5 4.5v15M14.5 4.5v15" /></svg>
+            </div>
+            <h3>Reshape the schema</h3>
+            <p>Columns, types, keys, constraints, foreign keys and indexes. See the exact SQL before it runs; SQLite's table rebuild is handled for you.</p>
+          </article>
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="m7.5 10 2.5 2-2.5 2M12 14.5h4" /></svg>
+            </div>
+            <h3>SQL console</h3>
+            <p>Autocomplete for your tables and columns, syntax highlighting, and each run is a single undo step.</p>
+          </article>
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><path d="M12 14.5v-11m0 0-4 4m4-4 4 4" /><path d="M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" /></svg>
+            </div>
+            <h3>Import and export</h3>
+            <p>Bring in CSV with type detection and a live preview. Export tables and queries to CSV, JSON or SQL, or dump the whole database as a script.</p>
+          </article>
+          <article>
+            <div class="f-icon">
+              <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.5" /><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" /></svg>
+            </div>
+            <h3>Safe by design</h3>
+            <p>Databases open as an in-memory copy, so your file is untouched until you save, and long queries never freeze the window.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="shot wrap console" aria-label="SQL console screenshot">
+        <div class="window">
+          <picture>
+            <source srcset="img/console-dark.png" media="(prefers-color-scheme: dark)" />
+            <img
+              src="img/console-light.png"
+              width="2360"
+              height="1440"
+              loading="lazy"
+              alt="The SQL console running a query that joins books and authors, with results below"
+            />
+          </picture>
+        </div>
+      </section>
+
+      <section class="download wrap" id="download">
+        <h2>Download</h2>
+        <p class="sub" id="download-version">The latest release, built from source by GitHub Actions.</p>
+        <div class="platforms">
+          <article data-os="mac">
+            <h3>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6 0 0-2.5-1-2.5-3.6ZM14.1 5.6c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3Z"/></svg>
+              macOS
+            </h3>
+            <a class="btn primary" data-asset="Squealy-Lite-mac-arm64.dmg">Apple silicon <span>.dmg</span></a>
+            <a class="btn" data-asset="Squealy-Lite-mac-x64.dmg">Intel <span>.dmg</span></a>
+            <p class="note">macOS 12 or later.</p>
+          </article>
+          <article data-os="win">
+            <h3>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.3 10 4.3v7.2H3V5.3Zm8-1.1L21 2.8v8.7H11V4.2ZM3 12.5h7v7.2l-7-1V12.5Zm8 0h10v8.7l-10-1.4v-7.3Z"/></svg>
+              Windows
+            </h3>
+            <a class="btn primary" data-asset="Squealy-Lite-win-x64.exe">Installer <span>.exe</span></a>
+            <a class="btn" data-asset="Squealy-Lite-win-x64.zip">Portable <span>.zip</span></a>
+            <p class="note">Windows 10 or 11, 64-bit.</p>
+          </article>
+          <article data-os="linux">
+            <h3>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c-2.2 0-3.4 1.8-3.4 4.3 0 1.6-.6 2.6-1.6 4-1.2 1.6-2.4 3.6-2.4 5.9 0 .5.1 1 .3 1.4-.6.4-1.4.7-1.4 1.6 0 1 1.2 1.2 2.6 1.6 1.3.4 2.2 1.2 3.2 1.2.8 0 1.4-.4 1.8-.9h2.8c.4.5 1 .9 1.8.9 1 0 1.9-.8 3.2-1.2 1.4-.4 2.6-.6 2.6-1.6 0-.9-.8-1.2-1.4-1.6.2-.4.3-.9.3-1.4 0-2.3-1.2-4.3-2.4-5.9-1-1.4-1.6-2.4-1.6-4C15.4 3.8 14.2 2 12 2Zm-1.4 4c.4 0 .7.5.7 1.1 0 .3-.1.6-.2.8l-.6-.2c.1-.2.2-.4.2-.6 0-.3-.1-.5-.2-.5s-.2.2-.2.5v.2l-.5-.2v-.1c0-.6.4-1 .8-1Zm2.6 0c.5 0 .9.5.9 1.1 0 .2 0 .3-.1.5l-.5-.2c.1-.1.1-.2.1-.3 0-.4-.2-.6-.4-.6s-.4.3-.4.6v.2l-.5-.2c0-.6.4-1.1.9-1.1ZM12 8c.8 0 1.8.6 1.8.9s-1 1.1-1.8 1.1-1.8-.8-1.8-1.1S11.2 8 12 8Z"/></svg>
+              Linux
+            </h3>
+            <a class="btn primary" data-asset="Squealy-Lite-linux-x86_64.AppImage">AppImage <span>x86-64</span></a>
+            <a class="btn" data-asset="Squealy-Lite-linux-amd64.deb">Debian / Ubuntu <span>.deb</span></a>
+            <p class="note">64-bit Intel/AMD.</p>
+          </article>
+        </div>
+
+        <details class="unsigned">
+          <summary>First launch: the builds aren't code-signed yet</summary>
+          <div>
+            <p>
+              <strong>macOS</strong> says the app can't be verified. Open <em>System Settings → Privacy &amp; Security</em>
+              and click <em>Open Anyway</em>, or run <code>xattr -dr com.apple.quarantine "/Applications/Squealy Lite.app"</code>
+              once.
+            </p>
+            <p>
+              <strong>Windows</strong> SmartScreen may show "Windows protected your PC". Click <em>More info</em>, then
+              <em>Run anyway</em>.
+            </p>
+            <p>
+              <strong>Linux</strong>: make the AppImage executable with <code>chmod +x Squealy-Lite-linux-x86_64.AppImage</code>, or
+              install the deb with <code>sudo apt install ./Squealy-Lite-linux-amd64.deb</code>.
+            </p>
+          </div>
+        </details>
+        <p class="older">
+          Release notes and older versions are on
+          <a href="https://github.com/chrisbeaver/sqlite-editor/releases">GitHub Releases</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap foot">
+        <span class="foot-brand"><img src="favicon.png" alt="" width="22" height="22" /> Squealy Lite is MIT licensed. Not affiliated with the SQLite project.</span>
+        <a href="https://github.com/chrisbeaver/sqlite-editor">Source on GitHub</a>
+      </div>
+    </footer>
+
+    <script src="script.js"></script>
+  </body>
+</html>

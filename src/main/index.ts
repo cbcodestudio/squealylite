@@ -5,6 +5,7 @@ import { buildMenu } from './menu'
 import { confirmDiscard, openPath, registerIpc } from './ipc'
 import { recentPaths, setRecentListener } from './recent'
 import * as sessions from './sessions'
+import icon from '../../build/icon.png?asset'
 
 // Lets tests (or portable setups) keep settings and the single-instance lock separate.
 if (process.env.SQLITE_EDITOR_USER_DATA) app.setPath('userData', process.env.SQLITE_EDITOR_USER_DATA)
@@ -26,7 +27,9 @@ function createWindow(): BrowserWindow {
     minWidth: 640,
     minHeight: 400,
     show: false,
-    title: 'SQLite Editor',
+    title: 'Squealy Lite',
+    // macOS and Windows take the icon from the app bundle; Linux window managers need it here.
+    ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,

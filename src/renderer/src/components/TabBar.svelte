@@ -1,10 +1,11 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
+  import squealy from '../assets/squealy.png'
 </script>
 
 <header class="topbar">
-  <div class="brand" aria-hidden="true"><Icon name="database" size={14} /></div>
+  <img class="brand" src={squealy} alt="" width="24" height="24" />
   <div class="tabs" role="tablist">
     {#each app.tabs as tab (tab.tabId)}
       {@const active = tab.tabId === app.activeId}
@@ -36,15 +37,11 @@
     flex-shrink: 0;
   }
   .brand {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    color: #fff;
-    background: linear-gradient(145deg, color-mix(in srgb, var(--accent-solid) 70%, #fff), var(--accent-solid));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
     flex-shrink: 0;
+    -webkit-user-drag: none;
   }
   .tabs {
     flex: 1;
