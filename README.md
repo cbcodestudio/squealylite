@@ -48,7 +48,7 @@ Running the workflow by hand from the Actions tab builds the installers as workf
 
 ## Landing page
 
-The site in [`site/`](site/) is served at https://squealylite.cbcodestudio.com and deployed to GitHub Pages by the [Pages workflow](.github/workflows/pages.yml) whenever it changes on `master`. The custom domain is set in the repository's Pages settings (a `CNAME` file is ignored when Pages deploys from Actions); DNS has a CNAME record pointing `squealylite.cbcodestudio.com` at `chrisbeaver.github.io`. The site is served from the domain's root, so links use root-relative or plain relative paths; `404.html` sends old `/sqlite-editor/…` links to the right page. Its download buttons always point at the latest release. The screenshots in `site/img/` are taken from the real app with Playwright.
+The site in [`site/`](site/) is served at https://squealylite.cbcodestudio.com and deployed to GitHub Pages by the [Pages workflow](.github/workflows/pages.yml) whenever it changes on `master`. The custom domain is set in the repository's Pages settings (a `CNAME` file is ignored when Pages deploys from Actions); DNS has a CNAME record pointing `squealylite.cbcodestudio.com` at `chrisbeaver.github.io`. For search engines it has a sitemap (`sitemap.xml`, listed in `robots.txt`), schema.org `SoftwareApplication` data, and a social preview card (`img/social-card.png`, 1200×630). The site is served from the domain's root, so links use root-relative or plain relative paths; `404.html` sends old `/sqlite-editor/…` links to the right page. Its download buttons always point at the latest release. The screenshots in `site/img/` are taken from the real app with Playwright.
 
 ## How it works
 
