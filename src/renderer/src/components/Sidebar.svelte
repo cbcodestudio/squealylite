@@ -39,6 +39,10 @@
       <Icon name="import" />
       <span class="name">Import CSV…</span>
     </button>
+    <button class="item" onclick={app.exportDatabase} title="Write the schema and all rows as an SQL script">
+      <Icon name="export" />
+      <span class="name">Export as SQL…</span>
+    </button>
   </div>
 
   {#each groups as group (group.type)}

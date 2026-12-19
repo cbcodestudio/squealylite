@@ -21,6 +21,25 @@ const DB_FILTERS = [
   { name: 'All files', extensions: ['*'] }
 ]
 
+const EXPORT_FILTERS: Record<ExportFormat, Electron.FileFilter> = {
+  csv: { name: 'CSV', extensions: ['csv'] },
+  json: { name: 'JSON', extensions: ['json'] },
+  sql: { name: 'SQL', extensions: ['sql'] }
+}
+
+async function pickExportPath(
+  win: BrowserWindow,
+  name: string,
+  ext: string,
+  filter: Electron.FileFilter
+): Promise<string | null> {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: `${name.replace(/[\\/:*?"<>|]/g, '_')}.${ext}`,
+    filters: [filter]
+  })
+  return canceled || !filePath ? null : filePath
+}
+
 /** CSV files picked for import, by token, so the renderer never handles paths. */
 const pickedFiles = new Map<string, string>()
 
@@ -136,14 +155,20 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('app:export', async (e, tabId: string, source: ExportSource, format: ExportFormat, name: string) => {
-    if (format !== 'csv' && format !== 'json') throw new Error(`Unknown export format: ${format}`)
+    const filter = EXPORT_FILTERS[format]
+    if (!filter) throw new Error(`Unknown export format: ${format}`)
     const s = sessions.get(tabId)
-    const { canceled, filePath } = await dialog.showSaveDialog(winOf(e), {
-      defaultPath: `${name.replace(/[\\/:*?"<>|]/g, '_')}.${format}`,
-      filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'JSON', extensions: ['json'] }]
-    })
-    if (canceled || !filePath) return null
+    const filePath = await pickExportPath(winOf(e), name, format, filter)
+    if (!filePath) return null
     const { rows } = await sessions.call(s, 'exportRows', { source, format, path: filePath })
+    return { rows, file: basename(filePath) }
+  })
+
+  ipcMain.handle('app:exportDatabase', async (e, tabId: string) => {
+    const s = sessions.get(tabId)
+    const filePath = await pickExportPath(winOf(e), basename(s.path, extname(s.path)), 'sql', EXPORT_FILTERS.sql)
+    if (!filePath) return null
+    const { rows } = await sessions.call(s, 'exportDatabase', { path: filePath })
     return { rows, file: basename(filePath) }
   })
 

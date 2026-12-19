@@ -25,6 +25,7 @@
       else if (cmd === 'undo') app.undo()
       else if (cmd === 'redo') app.redo()
       else if (cmd === 'importCsv' && app.active) app.importing = true
+      else if (cmd === 'exportSql') app.exportDatabase()
     })
   )
 

@@ -14,7 +14,7 @@ import { countRows, queryRows, tableInfo } from './data'
 import { DbSession } from './db-session'
 import { deleteRows, insertRow, updateCell } from './edits'
 import { importCsv, previewCsv } from './io/csv'
-import { exportRows } from './io/export'
+import { exportDatabase, exportRows } from './io/export'
 import { applyPlan } from './schema/apply'
 import { readDraft, readTable } from './schema/introspect'
 import { planSchema } from './schema/planner'
@@ -129,6 +129,10 @@ const handlers: Handlers = {
 
   exportRows({ source, format, path }) {
     return { rows: exportRows(requireDb(), source, format, path) }
+  },
+
+  exportDatabase({ path }) {
+    return { rows: exportDatabase(requireDb(), path) }
   },
 
   previewCsv({ path, options }) {

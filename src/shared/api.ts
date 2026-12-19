@@ -96,7 +96,8 @@ export type StatementResult =
   | { kind: 'changes'; sql: string; changes: number; ms: number }
   | { kind: 'error'; sql: string; message: string; ms: number }
 
-export type ExportFormat = 'csv' | 'json'
+/** 'sql' writes INSERT statements and is only for table sources. */
+export type ExportFormat = 'csv' | 'json' | 'sql'
 export type ExportSource = { kind: 'table'; query: RowQuery } | { kind: 'sql'; sql: string }
 
 export interface CsvOptions {
@@ -142,6 +143,7 @@ export interface WorkerMethods {
   dropTable: [{ table: string }, void]
   execute: [{ sql: string; maxRows: number }, StatementResult[]]
   exportRows: [{ source: ExportSource; format: ExportFormat; path: string }, { rows: number }]
+  exportDatabase: [{ path: string }, { rows: number }]
   previewCsv: [{ path: string; options: CsvOptions }, CsvPreview]
   importCsv: [{ path: string; options: CsvOptions; target: ImportTarget }, { rows: number }]
 }
@@ -180,4 +182,4 @@ export type WorkerResponse =
   | { id: number; ok: true; result: unknown; state: SessionState }
   | { id: number; ok: false; error: { message: string; code?: string }; state: SessionState }
 
-export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab' | 'undo' | 'redo' | 'importCsv'
+export type MenuCommand = 'open' | 'save' | 'saveAs' | 'closeTab' | 'undo' | 'redo' | 'importCsv' | 'exportSql'

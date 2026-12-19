@@ -6,7 +6,7 @@ A lightweight desktop app (macOS, Linux, Windows) for viewing and editing SQLite
 - Edit cells, insert and delete rows, with undo/redo (survives saving)
 - Schema editor: columns, types, keys, constraints, foreign keys, indexes, with an SQL preview before applying
 - SQL console with autocomplete; each run is one undo step
-- CSV import, CSV/JSON export
+- CSV import; CSV/JSON export of tables and queries, SQL (INSERT) export of tables; export the whole database as an SQL script
 
 ## Development
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { launch } from './helpers'
+import { clickMenu, launch } from './helpers'
 
 let dir: string
 test.beforeEach(() => {
@@ -61,5 +61,36 @@ test('imports a CSV into a new table and exports it back out', async () => {
     { name: 'Ada', age: 36 },
     { name: 'Lovelace; A.', age: null }
   ])
+  await app.evaluate(({ app }) => app.exit(0))
+})
+
+test('exports a table as INSERT statements and the database as an SQL script', async () => {
+  const dbPath = join(dir, 'shop.db')
+  new Database(dbPath)
+    .exec(`create table items(id integer primary key, name text); insert into items values (1, 'it''s'), (2, 'pen');
+           create index items_name on items(name)`)
+    .close()
+  const { app, win } = await launch(dbPath)
+
+  await win.getByRole('navigation', { name: 'Schema objects' }).getByRole('button', { name: /^items/ }).first().click()
+  const rows = join(dir, 'items.sql')
+  await stubDialogs(app, rows)
+  await win.getByLabel('Export rows').selectOption('sql')
+  await expect(win.getByRole('status')).toContainText('Exported 2 rows to items.sql')
+  expect(readFileSync(rows, 'utf8')).toBe(
+    `BEGIN TRANSACTION;\nINSERT INTO "items" ("id", "name") VALUES (1, 'it''s');\nINSERT INTO "items" ("id", "name") VALUES (2, 'pen');\nCOMMIT;\n`
+  )
+
+  const dump = join(dir, 'dump.sql')
+  await stubDialogs(app, dump)
+  await clickMenu(app, 'File', 'Export Database as SQL…')
+  await expect(win.getByRole('status')).toContainText('Exported the database (2 rows) to dump.sql')
+  const copy = new Database(':memory:')
+  copy.exec(readFileSync(dump, 'utf8'))
+  expect(copy.prepare('select * from items order by id').all()).toEqual([
+    { id: 1, name: "it's" },
+    { id: 2, name: 'pen' }
+  ])
+  expect(copy.prepare(`select name from sqlite_schema where type = 'index'`).all()).toEqual([{ name: 'items_name' }])
   await app.evaluate(({ app }) => app.exit(0))
 })

@@ -28,6 +28,8 @@ const api = {
     format: ExportFormat,
     name: string
   ): Promise<{ rows: number; file: string } | null> => ipcRenderer.invoke('app:export', tabId, source, format, name),
+  exportDatabase: (tabId: string): Promise<{ rows: number; file: string } | null> =>
+    ipcRenderer.invoke('app:exportDatabase', tabId),
   pickCsv: (): Promise<{ token: string; name: string } | null> => ipcRenderer.invoke('app:pickCsv'),
   previewCsv: (tabId: string, token: string, options: CsvOptions): Promise<CsvPreview> =>
     ipcRenderer.invoke('app:previewCsv', tabId, token, options),

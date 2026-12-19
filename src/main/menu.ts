@@ -27,6 +27,7 @@ export function buildMenu(win: BrowserWindow, openRecent: (index: number) => voi
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
         { type: 'separator' },
         { label: 'Import CSV…', click: send('importCsv') },
+        { label: 'Export Database as SQL…', click: send('exportSql') },
         { type: 'separator' },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: send('closeTab') },
         ...(isMac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const }])

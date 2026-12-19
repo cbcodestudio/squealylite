@@ -435,6 +435,7 @@
     <option value="">Export</option>
     <option value="csv">CSV</option>
     <option value="json">JSON</option>
+    {#if info?.kind === 'table'}<option value="sql">SQL</option>{/if}
   </select>
   {#if editable}
     <span class="divider"></span>

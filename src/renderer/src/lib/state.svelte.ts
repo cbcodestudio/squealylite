@@ -81,6 +81,15 @@ class AppState {
     }, true)
   }
 
+  exportDatabase = () => {
+    const tab = this.active
+    if (!tab) return
+    void this.run(async () => {
+      const r = await window.api.exportDatabase(tab.tabId)
+      if (r) this.notify(`Exported the database (${r.rows.toLocaleString()} row${r.rows === 1 ? '' : 's'}) to ${r.file}`)
+    }, true)
+  }
+
   open = () => this.run(async () => this.adopt(await window.api.openDialog()), true)
 
   openRecent = (index: number) => this.run(async () => this.adopt(await window.api.openRecent(index)), true)

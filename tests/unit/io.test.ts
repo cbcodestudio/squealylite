@@ -5,7 +5,8 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DbSession } from '../../src/worker/db-session'
 import { detectDelimiter, importCsv, inferType, previewCsv } from '../../src/worker/io/csv'
-import { exportRows } from '../../src/worker/io/export'
+import { exportDatabase, exportRows } from '../../src/worker/io/export'
+import { sqlLiteral } from '../../src/worker/io/sql-dump'
 
 let dir: string
 let db: Database.Database
@@ -48,6 +49,63 @@ describe('exportRows', () => {
     expect(exportRows(db, { kind: 'sql', sql: 'select id from t where 0' }, 'json', p)).toBe(0)
     expect(readFileSync(p, 'utf8')).toBe('[]\n')
     expect(() => exportRows(db, { kind: 'sql', sql: 'delete from t' }, 'csv', p)).toThrow(/read-only/)
+  })
+})
+
+describe('SQL export', () => {
+  it('writes literals that keep their storage class', () => {
+    expect(sqlLiteral(null)).toBe('NULL')
+    expect(sqlLiteral(9223372036854775807n)).toBe('9223372036854775807')
+    expect(sqlLiteral(1)).toBe('1.0')
+    expect(sqlLiteral(1e300)).toBe('1e+300')
+    expect(sqlLiteral(-Infinity)).toBe('-1e999')
+    expect(sqlLiteral("it's")).toBe("'it''s'")
+    expect(sqlLiteral('a\0b')).toBe("CAST(X'610062' AS TEXT)")
+    expect(sqlLiteral(Buffer.from([1, 0xab]))).toBe("X'01AB'")
+  })
+
+  it('exports filtered table rows as INSERT statements, skipping generated columns', () => {
+    db.exec('create table g(a integer, b as (a * 2))')
+    db.exec('insert into g(a) values (1), (2)')
+    const p = file('g.sql')
+    const q = { kind: 'table' as const, query: { table: 'g', filters: [{ column: 'a', op: '=' as const, value: '2' }], sort: [], search: '' } }
+    expect(exportRows(db, q, 'sql', p)).toBe(1)
+    expect(readFileSync(p, 'utf8')).toBe('BEGIN TRANSACTION;\nINSERT INTO "g" ("a") VALUES (2);\nCOMMIT;\n')
+    expect(() => exportRows(db, { kind: 'sql', sql: 'select 1' }, 'sql', p)).toThrow(/table/)
+  })
+
+  it('dumps a database that loads back identically', () => {
+    db.pragma('foreign_keys = off') // rows below are out of dependency order, as a dump may see them
+    db.exec(`
+      create table "we""ird"(id integer primary key autoincrement, r real, t text, g as (id + 1) stored);
+      insert into "we""ird"(r, t) values (1.0, 'a''b' || char(0) || 'c'), (-1e999, null);
+      delete from "we""ird" where id = 2;
+      create index ix on t(name);
+      create view v as select id from t;
+      create trigger tr after insert on t begin select 1; end;
+      create virtual table f using fts5(body);
+      insert into f values ('hello world');
+      create table parent(id integer primary key);
+      create table child(pid references parent(id));
+      insert into child values (1);
+      insert into parent values (1);
+    `)
+    const p = file('dump.sql')
+    expect(exportDatabase(db, p)).toBe(7)
+    const copy = new Database(':memory:')
+    copy.pragma('foreign_keys = on')
+    copy.exec(readFileSync(p, 'utf8'))
+
+    const schema = (d: Database.Database) =>
+      d.prepare('select type, name, sql from sqlite_schema order by name').all()
+    expect(schema(copy)).toEqual(schema(db))
+    for (const table of ['t', 'we"ird', 'child', 'sqlite_sequence']) {
+      const q = `select *, ${table === 'we"ird' ? 'typeof(r), ' : ''}1 from "${table.replace('"', '""')}"`
+      expect(copy.prepare(q).safeIntegers().all()).toEqual(db.prepare(q).safeIntegers().all())
+    }
+    expect(copy.prepare(`select rowid from f where f match 'hello'`).all()).toEqual([{ rowid: 1 }])
+    copy.prepare(`insert into "we""ird"(r) values (0)`).run()
+    expect(copy.prepare(`select max(id) m from "we""ird"`).get()).toEqual({ m: 3 })
   })
 })
 
